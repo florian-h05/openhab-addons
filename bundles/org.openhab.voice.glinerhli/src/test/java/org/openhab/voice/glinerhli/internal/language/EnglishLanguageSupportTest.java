@@ -19,6 +19,8 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
 
 /**
  * Tests for the {@link EnglishLanguageSupport} rules used to distrust statements and to ground utterances on item
@@ -71,6 +73,7 @@ class EnglishLanguageSupportTest {
     void resolvesSynonymsComparativesAndCompoundNouns() {
         assertTrue(english.synonyms("music", false).contains(List.of("playback")));
         assertTrue(english.synonyms("warmer", false).contains(List.of("temperature")));
+        assertTrue(english.synonyms("light", false).contains(List.of("lightbulb")));
         // Compound parts are joined directly, without the linking elements of other languages
         Set<List<String>> bulbLamp = english.synonyms("bulblamp", false);
         assertTrue(bulbLamp.containsAll(english.synonyms("bulb", false)), bulbLamp.toString());
@@ -82,5 +85,48 @@ class EnglishLanguageSupportTest {
         assertTrue(english.synonyms("warm", false).isEmpty());
         assertTrue(english.synonyms("warm", true).contains(List.of("temperature")));
         assertTrue(english.expandSemanticTokens(Set.of("music")).contains("speaker"));
+    }
+
+    @Test
+    void recognizesShortCommandsOnlyAsTheWholeUtterance() {
+        assertEquals(new ShortCommand(Intent.TOGGLE, "light"), english.shortCommand("Lights"));
+        assertEquals(new ShortCommand(Intent.TURN_OFF, "light"), english.shortCommand("Lights off, please."));
+        assertEquals(new ShortCommand(Intent.PAUSE, null), english.shortCommand("Stop!"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "temperature"), english.shortCommand("Make it warmer"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "light"), english.shortCommand("Make it brighter."));
+        assertEquals(new ShortCommand(Intent.DECREASE, "light"), english.shortCommand("Dim the lights"));
+        assertNull(english.shortCommand("Turn off the lights"));
+        assertNull(english.shortCommand("Stop the music"));
+        // Numbers and values are part of the utterance
+        assertNull(english.shortCommand("Light 2 off"));
+        assertNull(english.shortCommand("Lights 2"));
+        assertNull(english.shortCommand("Lights 2 50%"));
+
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "light", "50%"), english.shortCommand("Lights 50%."));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "light", "30 %"),
+                english.shortCommand("Lights thirty percent, please"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "light", "100 %"),
+                english.shortCommand("Set the lights to one hundred percent"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "volume", "25 %"),
+                english.shortCommand("Volume twenty-five percent"));
+    }
+
+    @Test
+    void readsSpelledOutNumbers() {
+        assertEquals("0 %", english.normalizeValue("zero percent"));
+        assertEquals("7", english.normalizeValue("Seven"));
+        assertEquals("19 °C", english.normalizeValue("nineteen degrees celsius"));
+        assertEquals("40 %", english.normalizeValue("forty percent"));
+        assertEquals("99", english.normalizeValue("ninety nine"));
+        assertEquals("100 %", english.normalizeValue("a hundred percent"));
+    }
+
+    @Test
+    void recognizesColorTemperatureLabels() {
+        assertTrue(english.namesColorTemperature("Color Temperature"));
+        assertTrue(english.namesColorTemperature("Ceiling Light Colour Temp"));
+        assertFalse(english.namesColorTemperature("Temperature Setpoint"));
+        assertTrue(english.namesTemperature("Hue Lamp 1 Temp"));
+        assertFalse(english.namesTemperature("Floor Lamp"));
     }
 }

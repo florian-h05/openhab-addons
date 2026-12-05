@@ -29,6 +29,7 @@ import org.openhab.core.library.CoreItemFactory;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.item.ItemCapabilities;
 import org.openhab.voice.glinerhli.internal.item.ItemSupport;
+import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -296,7 +297,7 @@ final class ItemRanker {
     /**
      * Sums how well the utterance words that may name a device or property match the given item tokens.
      */
-    private static float targetEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    static float targetEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
         float evidence = 0.0f;
         for (QueryTerm term : queryTerms) {
             if (term.names()) {
@@ -317,13 +318,18 @@ final class ItemRanker {
     /**
      * Returns the fraction of the item's (non-location) label words mentioned in the utterance.
      */
-    private static float coverage(List<QueryTerm> queryTerms, Set<String> labelTokens) {
+    static float coverage(List<QueryTerm> queryTerms, Set<String> labelTokens) {
         if (labelTokens.isEmpty()) {
             return 0.0f;
         }
         long covered = labelTokens.stream()
                 .filter(token -> queryTerms.stream().anyMatch(term -> term.hitsAny(Set.of(token)))).count();
         return (float) covered / labelTokens.size();
+    }
+
+    static boolean isColorTemperature(Item item, LanguageSupport language) {
+        String label = item.getLabel();
+        return item.getTags().contains("ColorTemperature") || (label != null && language.namesColorTemperature(label));
     }
 
     private static int pointPreference(Intent intent, Item item) {

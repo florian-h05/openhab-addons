@@ -19,6 +19,8 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
 
 /**
  * Tests for the {@link GermanLanguageSupport} rules used to distrust statements and to ground utterances on item
@@ -83,5 +85,42 @@ class GermanLanguageSupportTest {
     void resolvesPropertyAdjectivesOnlyForStateQueries() {
         assertTrue(german.synonyms("kalt", false).isEmpty());
         assertTrue(german.synonyms("kalt", true).contains(List.of("temperature")));
+    }
+
+    @Test
+    void recognizesShortCommandsOnlyAsTheWholeUtterance() {
+        assertEquals(new ShortCommand(Intent.TURN_ON, "licht"), german.shortCommand("Licht an"));
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Nächster, bitte"));
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Naechster"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "lautstärke"), german.shortCommand("Leiser"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "licht"), german.shortCommand("Mach das Licht heller"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "licht"), german.shortCommand("Licht dimmen"));
+        assertNull(german.shortCommand("Licht im Bad an"));
+        assertNull(german.shortCommand("Licht 1 aus"));
+
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "30 %"), german.shortCommand("Licht 30 Prozent"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "35 %"),
+                german.shortCommand("Licht auf fünfunddreißig Prozent"));
+        assertEquals(new ShortCommand(Intent.SET_VALUE, "lautstärke", "50%"),
+                german.shortCommand("Stell die Lautstärke auf 50%"));
+    }
+
+    @Test
+    void readsSpelledOutNumbers() {
+        assertEquals("1", german.normalizeValue("eins"));
+        assertEquals("12 %", german.normalizeValue("zwölf Prozent"));
+        assertEquals("21 °C", german.normalizeValue("einundzwanzig Grad Celsius"));
+        assertEquals("30", german.normalizeValue("dreissig"));
+        assertEquals("100 %", german.normalizeValue("einhundert Prozent"));
+        // "ein" alone is an article
+        assertEquals("ein", german.normalizeValue("ein"));
+    }
+
+    @Test
+    void recognizesColorTemperatureLabels() {
+        assertTrue(german.namesColorTemperature("Farbtemperatur"));
+        assertTrue(german.namesColorTemperature("Color Temperature"));
+        assertFalse(german.namesColorTemperature("Solltemperatur"));
+        assertTrue(german.namesTemperature("Solltemperatur"));
     }
 }
