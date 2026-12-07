@@ -214,8 +214,9 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
 
     /**
      * Returns all items in the location that accept the intent and whose own label or tags name the device. Their
-     * equipment, name and type do not count. Measurements, status and color temperature points are left out. So are
-     * items that voice control may not change.
+     * equipment, name and type do not count. Other device words must name its location. Words of the floor around the
+     * location name other rooms too and do not count. Measurements, status and color temperature points are left out.
+     * So are items that voice control may not change.
      * <p>
      * A relative change or a new value applies to the setpoints among the matches if there are any. Of the points of
      * one equipment, it applies to the ones whose labels the device word covers best, e.g. "Volume" rather than "Slave
@@ -236,6 +237,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
                 : List.of();
         boolean temperature = device != null && language.namesTemperature(device);
         boolean relative = intent == Intent.INCREASE || intent == Intent.DECREASE;
+        Set<String> outerLocationTokens = ranker.outerLocationTokens(location);
         Map<Item, Float> coverageByItem = new LinkedHashMap<>();
         for (IndexedItem indexed : index.values()) {
             Item item = itemRegistry.get(indexed.itemName());
@@ -247,7 +249,12 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
                     || (!temperature && isLabeledTemperature(item, language))
                     || (relative && item.getState() instanceof UnDefType)
                     || (intent == Intent.SET_VALUE && !ItemCapabilities.acceptsNumber(item))
-                    || (device != null && ItemRanker.targetEvidence(deviceTerms, indexed.tokens().naming()) == 0.0f)) {
+                    || (device != null
+                            && (ItemRanker.targetEvidence(deviceTerms, indexed.tokens().naming()) == 0.0f || !ItemRanker
+                                    .unexplainedTerms(deviceTerms,
+                                            TextTokens.union(indexed.tokens().naming(), TextTokens
+                                                    .without(indexed.tokens().location(), outerLocationTokens)))
+                                    .isEmpty()))) {
                 continue;
             }
             coverageByItem.put(item, ItemRanker.coverage(deviceTerms, indexed.tokens().label()));

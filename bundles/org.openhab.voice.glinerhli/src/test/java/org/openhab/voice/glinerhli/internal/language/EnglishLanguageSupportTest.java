@@ -112,6 +112,22 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void recognizesOpeningAndClosingWhatTheUtteranceNames() {
+        assertEquals(new ShortCommand(Intent.CLOSE, "blinds"), english.openCloseCommand("Close the blinds."));
+        assertEquals(new ShortCommand(Intent.OPEN, "shades"), english.openCloseCommand("Open shades, please"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "garage door"), english.openCloseCommand("Shut the garage door"));
+        assertEquals(new ShortCommand(Intent.OPEN, "kitchen blinds"),
+                english.openCloseCommand("Raise the kitchen blinds"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "blinds"), english.openCloseCommand("Closed blinds."));
+        assertEquals(new ShortCommand(Intent.OPEN, "shades"), english.openCloseCommand("Opened the shades"));
+        assertNull(english.openCloseCommand("Close all the blinds"));
+        assertNull(english.openCloseCommand("Close blinds 2"));
+        assertNull(english.openCloseCommand("Open the blinds to 50%"));
+        assertNull(english.openCloseCommand("Is the garage door open?"));
+        assertNull(english.openCloseCommand("Close"));
+    }
+
+    @Test
     void readsSpelledOutNumbers() {
         assertEquals("0 %", english.normalizeValue("zero percent"));
         assertEquals("7", english.normalizeValue("Seven"));
