@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -42,16 +43,24 @@ import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
+import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.items.events.ItemEventFactory;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.semantics.SemanticsService;
 import org.openhab.core.types.Command;
 import org.openhab.core.voice.security.ItemPermission;
 import org.openhab.core.voice.security.ItemPermissionResolver;
 import org.openhab.core.voice.text.HumanLanguageInterpreter;
 import org.openhab.core.voice.text.InterpretationException;
+import org.openhab.core.voice.text.InterpreterContext;
 import org.openhab.core.voice.text.UnrecoverableInterpretationException;
+import org.openhab.core.voice.text.conversation.Conversation;
+import org.openhab.core.voice.text.conversation.ConversationException;
+import org.openhab.core.voice.text.conversation.ConversationRole;
 import org.openhab.voice.glinerhli.internal.extraction.GlinerIntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
@@ -106,6 +115,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     private final ItemRegistry itemRegistry;
     private final EventPublisher eventPublisher;
     private final SemanticTagRegistry semanticTagRegistry;
+    private final MetadataRegistry metadataRegistry;
+    private final SemanticsService semanticsService;
     private final ItemPermissionResolver itemPermissionResolver;
     private final LocaleProvider localeProvider;
     private final TimeZoneProvider timeZoneProvider;
@@ -132,6 +143,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     @Activate
     public GlinerHumanLanguageInterpreter(@Reference ItemRegistry itemRegistry,
             @Reference EventPublisher eventPublisher, @Reference SemanticTagRegistry semanticTagRegistry,
+            @Reference MetadataRegistry metadataRegistry, @Reference SemanticsService semanticsService,
             @Reference ItemPermissionResolver itemPermissionResolver, @Reference LocaleProvider localeProvider,
             @Reference TimeZoneProvider timeZoneProvider, @Reference TranslationProvider translationProvider,
             @Reference HttpClientFactory httpClientFactory, BundleContext bundleContext,
@@ -139,6 +151,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.itemRegistry = itemRegistry;
         this.eventPublisher = eventPublisher;
         this.semanticTagRegistry = semanticTagRegistry;
+        this.metadataRegistry = metadataRegistry;
+        this.semanticsService = semanticsService;
         this.itemPermissionResolver = itemPermissionResolver;
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
@@ -159,12 +173,15 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
      * interpreter transitions immediately to {@code READY}; otherwise it stays in {@code INITIALIZING}.
      */
     GlinerHumanLanguageInterpreter(ItemRegistry itemRegistry, EventPublisher eventPublisher,
-            SemanticTagRegistry semanticTagRegistry, ItemPermissionResolver itemPermissionResolver,
+            SemanticTagRegistry semanticTagRegistry, MetadataRegistry metadataRegistry,
+            SemanticsService semanticsService, ItemPermissionResolver itemPermissionResolver,
             LocaleProvider localeProvider, TimeZoneProvider timeZoneProvider, I18nSupport i18n,
             GlinerHliConfiguration config, @Nullable IntentExtractor intentExtractor, @Nullable TextEmbedder embedder) {
         this.itemRegistry = itemRegistry;
         this.eventPublisher = eventPublisher;
         this.semanticTagRegistry = semanticTagRegistry;
+        this.metadataRegistry = metadataRegistry;
+        this.semanticsService = semanticsService;
         this.itemPermissionResolver = itemPermissionResolver;
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
@@ -175,8 +192,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.config = config;
 
         if (intentExtractor != null && embedder != null) {
-            SemanticItemIndex itemIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry,
-                    itemPermissionResolver, embedder, null, localeProvider);
+            SemanticItemIndex itemIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry,
+                    semanticsService, itemPermissionResolver, embedder, null, localeProvider);
             itemIndex.activate();
             this.activeEngines = new EngineBundle(intentExtractor, embedder, itemIndex);
             this.lifecycleState = LifecycleState.READY;
@@ -259,6 +276,30 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
     @Override
     public String interpret(Locale locale, String text) throws InterpretationException {
+        return interpretWithLocation(locale, text, null);
+    }
+
+    /**
+     * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}.
+     */
+    @Override
+    public String interpret(Locale locale, InterpreterContext interpreterContext) throws InterpretationException {
+        Conversation.Message message = interpreterContext.conversation().getLastMessage();
+        if (message == null || message.role() != ConversationRole.USER) {
+            throw new InterpretationException("Last conversation message is not a user message");
+        }
+        String response = interpretWithLocation(locale, message.content(), interpreterContext.locationItem());
+        try {
+            interpreterContext.conversation().addMessage(ConversationRole.OPENHAB, response);
+        } catch (ConversationException e) {
+            String errMsg = e.getMessage();
+            throw new UnrecoverableInterpretationException(errMsg != null ? errMsg : "Unknown conversation error");
+        }
+        return response;
+    }
+
+    private String interpretWithLocation(Locale locale, String text, @Nullable String speakerLocation)
+            throws InterpretationException {
         if (text.isBlank()) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.empty_input", "Empty input."));
         }
@@ -268,7 +309,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                     i18n.getText(locale, "glinerhli.error.unsupported_language", "This language is not supported."));
         }
         try {
-            return interpretSupported(locale, text);
+            return interpretSupported(locale, text, speakerLocation);
         } catch (RuntimeException e) {
             logger.warn("Unexpected error interpreting '{}': {}", text, e.getMessage(), e);
             throw new InterpretationException(
@@ -276,18 +317,13 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         }
     }
 
-    private String interpretSupported(Locale locale, String text) throws InterpretationException {
-        GlinerHliConfiguration currentConfig = this.config;
-        float similarityThreshold = (float) currentConfig.similarityThreshold;
+    private String interpretSupported(Locale locale, String text, @Nullable String speakerLocation)
+            throws InterpretationException {
         // Only inference and retrieval need the engines; mapping and posting run without holding the lock, so that
         // reconfiguration and deactivation do not wait for framework calls
-        Retrieval retrieval = retrieve(locale, text, currentConfig);
+        Retrieval retrieval = retrieve(locale, text, speakerLocation, this.config);
         ParsedUtterance parsed = retrieval.parsed();
-        List<SemanticItemIndex.ScoredItem> matches = retrieval.matches();
-        List<Item> targetItems = parsed.isAllScope()
-                ? matches.stream().filter(m -> m.score() >= similarityThreshold).map(SemanticItemIndex.ScoredItem::item)
-                        .toList()
-                : List.of(matches.getFirst().item());
+        List<Item> targetItems = retrieval.targetItems();
 
         // Stage 3a: State Query
         if (parsed.intent() == Intent.QUERY_STATE) {
@@ -322,16 +358,17 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                 .collect(Collectors.joining(" "));
     }
 
-    private record Retrieval(ParsedUtterance parsed, List<SemanticItemIndex.ScoredItem> matches) {
+    private record Retrieval(ParsedUtterance parsed, List<Item> targetItems) {
     }
 
     /**
-     * Runs Stage 1 (intent and slot extraction) and Stage 2 (item retrieval) on the active engines.
+     * Runs Stage 1 (intent and slot extraction) and Stage 2 (item retrieval) on the active engines. A short command
+     * in a known location skips both. So does opening or closing something in that location.
      *
-     * @return the parsed utterance and at least one match above the similarity threshold
+     * @return the parsed utterance and at least one item to apply it to
      */
-    private Retrieval retrieve(Locale locale, String text, GlinerHliConfiguration currentConfig)
-            throws InterpretationException {
+    private Retrieval retrieve(Locale locale, String text, @Nullable String speakerLocation,
+            GlinerHliConfiguration currentConfig) throws InterpretationException {
         engineLock.readLock().lock();
         try {
             LifecycleState state = this.lifecycleState;
@@ -350,6 +387,17 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                         "Models are still initializing, please try again shortly."));
             }
 
+            if (speakerLocation != null) {
+                ShortCommand shortCommand = LanguageRegistry.forLocale(locale).shortCommand(text);
+                if (shortCommand != null) {
+                    return retrieveInLocation(locale, text, shortCommand, speakerLocation, engines);
+                }
+                Retrieval openClose = retrieveOpenCloseInLocation(locale, text, speakerLocation, engines);
+                if (openClose != null) {
+                    return openClose;
+                }
+            }
+
             // Stage 1: Intent & Slot Extraction
             float confidenceThreshold = (float) currentConfig.confidenceThreshold;
             ParsedUtterance parsed = engines.intentExtractor().parse(locale, text, confidenceThreshold);
@@ -361,19 +409,89 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             }
 
             // Stage 2: Semantic Item Retrieval
-            List<SemanticItemIndex.ScoredItem> matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K);
+            List<SemanticItemIndex.ScoredItem> matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K,
+                    speakerLocation);
             if (logger.isDebugEnabled()) {
-                logger.debug("Stage 2 candidates for '{}': {}", text, matches.stream()
-                        .map(m -> String.format(Locale.ROOT, "%s=%.3f", m.item().getName(), m.score())).toList());
+                logger.debug("Stage 2 candidates for '{}' (speaker location {}): {}", text, speakerLocation,
+                        matches.stream().map(m -> String.format(Locale.ROOT, "%s=%.3f", m.item().getName(), m.score()))
+                                .toList());
             }
-            if (matches.isEmpty() || matches.getFirst().score() < (float) currentConfig.similarityThreshold) {
+            float similarityThreshold = (float) currentConfig.similarityThreshold;
+            if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
                 throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
                         "I could not find a matching device or sensor."));
             }
-            return new Retrieval(parsed, matches);
+            List<Item> targetItems = parsed.isAllScope()
+                    ? matches.stream().filter(m -> m.score() >= similarityThreshold)
+                            .map(SemanticItemIndex.ScoredItem::item).toList()
+                    : List.of(matches.getFirst().item());
+            return new Retrieval(parsed, targetItems);
         } finally {
             engineLock.readLock().unlock();
         }
+    }
+
+    private Retrieval retrieveInLocation(Locale locale, String text, ShortCommand shortCommand, String location,
+            EngineBundle engines) throws InterpretationException {
+        Intent intent = shortCommand.intent();
+        // A toggle is sent as on or off
+        Intent lookupIntent = intent == Intent.TOGGLE ? Intent.TURN_ON : intent;
+        List<Item> items = engines.itemIndex().findInLocation(lookupIntent, shortCommand.device(), locale, location);
+        if (intent == Intent.INCREASE || intent == Intent.DECREASE) {
+            items = withoutSwitchedOff(items, intent == Intent.INCREASE);
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("Short command '{}' in {}: {}", text, location, items.stream().map(Item::getName).toList());
+        }
+        if (items.isEmpty()) {
+            throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
+                    "I could not find a matching device or sensor."));
+        }
+        if (intent == Intent.TOGGLE) {
+            intent = isAnyOn(items) ? Intent.TURN_OFF : Intent.TURN_ON;
+        }
+        return new Retrieval(new ParsedUtterance(intent, 1.0f, shortCommand.device(), null, shortCommand.value(), true),
+                items);
+    }
+
+    /**
+     * Finds the items in the location to open or close, e.g. for "close the blinds". Returns {@code null} if none
+     * matches.
+     */
+    private @Nullable Retrieval retrieveOpenCloseInLocation(Locale locale, String text, String location,
+            EngineBundle engines) {
+        ShortCommand command = LanguageRegistry.forLocale(locale).openCloseCommand(text);
+        if (command == null) {
+            return null;
+        }
+        List<Item> items = engines.itemIndex().findInLocation(command.intent(), command.device(), locale, location);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Open/close command '{}' in {}: {}", text, location,
+                    items.stream().map(Item::getName).toList());
+        }
+        return items.isEmpty() ? null
+                : new Retrieval(new ParsedUtterance(command.intent(), 1.0f, command.device(), null, null, true), items);
+    }
+
+    /**
+     * Leaves out the items that are switched off, e.g. the lights that are off for "brighter". If none is on, an
+     * increase applies to all of them. Items that cannot be switched, such as setpoints, are kept.
+     */
+    private static List<Item> withoutSwitchedOff(List<Item> items, boolean increase) {
+        List<Item> switchable = items.stream().filter(item -> item.getAcceptedCommandTypes().contains(OnOffType.class))
+                .toList();
+        if (increase && !isAnyOn(switchable)) {
+            return items;
+        }
+        return items.stream().filter(item -> !switchable.contains(item) || isAnyOn(List.of(item))).toList();
+    }
+
+    private static boolean isAnyOn(List<Item> items) {
+        return items.stream()
+                .flatMap(item -> item instanceof GroupItem group
+                        ? Stream.concat(Stream.of(item), group.getAllMembers().stream())
+                        : Stream.of(item))
+                .anyMatch(item -> item.getStateAs(OnOffType.class) == OnOffType.ON);
     }
 
     private void validateWritePermission(Item item, Locale locale) throws InterpretationException {
@@ -464,8 +582,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                 return;
             }
 
-            itemIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry, itemPermissionResolver, embedder,
-                    indexExecutor, localeProvider);
+            itemIndex = new SemanticItemIndex(itemRegistry, semanticTagRegistry, metadataRegistry, semanticsService,
+                    itemPermissionResolver, embedder, indexExecutor, localeProvider);
             itemIndex.activate();
 
             EngineBundle bundle = new EngineBundle(intentExtractor, embedder, itemIndex);

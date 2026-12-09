@@ -12,6 +12,7 @@
  */
 package org.openhab.voice.glinerhli.internal.language;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -22,12 +23,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
 
 /**
  * Keyword-pattern based {@link LanguageSupport} implementation; subclasses only supply their keyword patterns and
@@ -43,6 +46,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             .complementOf(EnumSet.of(Intent.QUERY_STATE, Intent.SET_VALUE));
     private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile(".*\\d+.*");
     private static final Pattern PREPOSITION_TARGET_TAIL = Pattern.compile("^([^?!.,;:]+?)[?!.,;:]*$");
+    private static final Pattern PERCENTAGE = Pattern.compile("\\d{1,3} ?%");
     private static final int MIN_COMPOUND_PART_LENGTH = 4;
     /** Linking elements ("Fugenlaute") joining German compound parts, e.g. "Küche" + "n" + "fenster". */
     private static final List<String> LINKING_ELEMENTS = List.of("", "s", "n", "en", "es");
@@ -119,6 +123,43 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         return Set.of();
     }
 
+    /**
+     * Optional lowercase location phrases that mean the room the speaker is in, e.g. "this room".
+     */
+    protected Set<String> speakerRoomPhrases() {
+        return Set.of();
+    }
+
+    /**
+     * Optional short commands by their lowercase words, e.g. "lights off".
+     */
+    protected Map<String, ShortCommand> shortCommands() {
+        return Map.of();
+    }
+
+    /**
+     * Optional short commands that are followed by a percentage, by their lowercase words, e.g. "lights" for "lights
+     * 30%".
+     */
+    protected Map<String, ShortCommand> valueShortCommands() {
+        return Map.of();
+    }
+
+    /**
+     * Optional lowercase words such as "please" that are ignored when matching short commands.
+     */
+    protected Set<String> politeWords() {
+        return Set.of();
+    }
+
+    /**
+     * Optional open and close command patterns, e.g. "close the blinds", with the groups "device" and "open" or
+     * "close".
+     */
+    protected List<Pattern> openCloseCommands() {
+        return List.of();
+    }
+
     @Override
     public boolean isAllQuantifier(@Nullable String quantifier) {
         return quantifier != null && allScopeKeywords.matcher(quantifier.trim()).find();
@@ -144,6 +185,19 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     @Override
     public boolean isQueryStopWord(String word) {
         return queryStopWords().contains(word);
+    }
+
+    @Override
+    public boolean namesSpeakerRoom(String location, String utterance) {
+        String slot = location.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        return !slot.isEmpty() && speakerRoomPhrases().stream()
+                .anyMatch(phrase -> containsWords(phrase, slot) && containsWords(text, phrase));
+    }
+
+    private static boolean containsWords(String text, String words) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(words) + "(?![\\p{L}\\p{N}])").matcher(text)
+                .find();
     }
 
     @Override
@@ -230,6 +284,50 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             synonyms(word, false).forEach(expanded::addAll);
         }
         return Set.copyOf(expanded);
+    }
+
+    @Override
+    public @Nullable ShortCommand shortCommand(String utterance) {
+        String words = shortCommandWords(utterance);
+        ShortCommand command = shortCommands().get(words);
+        if (command != null) {
+            return command;
+        }
+        for (Map.Entry<String, ShortCommand> entry : valueShortCommands().entrySet()) {
+            if (words.startsWith(entry.getKey() + " ")) {
+                String value = normalizeValue(words.substring(entry.getKey().length() + 1));
+                if (PERCENTAGE.matcher(value).matches()) {
+                    return new ShortCommand(entry.getValue().intent(), entry.getValue().device(), value);
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public @Nullable ShortCommand openCloseCommand(String utterance) {
+        // "Sind die Rollläden zu?" asks whether they are closed
+        if (isQuestion(utterance)) {
+            return null;
+        }
+        String words = shortCommandWords(utterance);
+        for (Pattern pattern : openCloseCommands()) {
+            Matcher matcher = pattern.matcher(words);
+            if (matcher.matches()) {
+                String device = matcher.group("device");
+                return allScopeKeywords.matcher(device).find() ? null
+                        : new ShortCommand(matcher.group("open") != null ? Intent.OPEN : Intent.CLOSE, device);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the lowercase words without polite words. Digits are kept: "Light 2 off" is not "light off".
+     */
+    private String shortCommandWords(String utterance) {
+        return Arrays.stream(utterance.toLowerCase(locale).split("[^\\p{L}\\p{Nd}%]+"))
+                .filter(word -> !word.isEmpty() && !politeWords().contains(word)).collect(Collectors.joining(" "));
     }
 
     private static void addSynonyms(String word, Map<String, Set<String>> synonyms, Set<List<String>> target) {

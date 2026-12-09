@@ -35,10 +35,13 @@ The interpreter finds Items by their labels and their place in the semantic mode
   Items without a label are ignored.
 - **Use the semantic model**: put Items into locations (rooms, floors) and equipment.
   This allows requests such as "Turn on the light in the office" even if the label does not mention the office.
+- **Add synonyms** for Items you call by other names, using the semantic `synonyms` option.
+  For example, adding `synonyms="Reading Light"` on an Item labeled "Floor Lamp" will also allow "Turn on the reading light" to turn it on.
 - **Give similar Items distinguishable labels.**
   If two Items match a request equally well, e.g. two lights in the kitchen for "Turn on the kitchen light", the request is not executed.
 - Labels can be in English or in the system language.
   For Items with a fixed set of values, such as the input of a receiver, the option labels of the Item (e.g. "Radio" or "Media Server") can be used in requests.
+  An option labeled "On" or "Off" is also used to switch the Item, e.g. "Turn off the thermostat" selects its "Off" mode.
 
 Items that are hidden from voice control by openHAB's voice permission settings are not used.
 Changes to your Items are picked up automatically; there is no need to restart anything.
@@ -66,6 +69,7 @@ Some examples:
 | Ask about media          | "What song is playing in the kitchen?"        | "Wer ist der Interpret im Büro?"                   |
 
 Questions are answered with the current state of the Item, e.g. "Office Window is open", and never change anything.
+Numbers up to 100 can also be written out, e.g. "thirty percent", as speech-to-text services often do.
 
 ### When a Request Is Not Executed
 
@@ -73,13 +77,72 @@ A wrong action is worse than none, so the interpreter rather declines a request 
 A request is not executed when:
 
 - it is a statement rather than a request or question, e.g. "It is too dark in the kitchen";
-- it only names a room but no device, e.g. "Turn it off" or "Lights";
+- it only names a room but no device, e.g. "Turn it off";
+- it only names a device but no action, e.g. "Lights", unless it is one of the [short commands](#short-commands);
 - the named room or device does not exist, e.g. "Turn on the lights in the attic" when you have no attic;
 - several Items match equally well, e.g. "Turn off the heating" with heating in several rooms;
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
 - the value does not fit the Item, e.g. "150 %".
 
 To lock or unlock doors, use another interpreter or a rule: words such as "lock" are deliberately not mapped to commands.
+
+### Location-Aware Requests
+
+A voice dialog can be registered with a location Item.
+Requests from such a dialog use the room you are in.
+For example, "Turn off the heating" turns off the heating in that room.
+"What is the temperature?" answers with the temperature of that room.
+
+- A room you name takes precedence over the room you are in.
+  If the name fits several rooms, the one you are in is used.
+  For example, "the office" picks the front office when you are in it.
+- "This room" and "here" mean the room you are in.
+- If nothing in the room you are in matches the device you name, all Items are searched.
+- "Turn off all lights" applies to the whole home unless you name a room or say "here".
+- If several Items in the room match equally well, the request is declined.
+
+#### Short Commands
+
+In the room you are in, a few short commands apply to all matching Items of that room:
+
+| What it does                          | English                                  | German                                                               |
+| ------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
+| Lights off if any is on, otherwise on | "Lights", "Light"                        | "Licht"                                                              |
+| Lights on or off                      | "Light(s) on", "Light(s) off"            | "Licht an", "Licht ein", "Licht aus"                                 |
+| Make the lights brighter              | "(Make it) brighter"                     | "(Mach es) heller", "Mach das Licht heller"                          |
+| Make the lights darker                | "(Make it) darker", "Dim (the) light(s)" | "(Mach es) dunkler", "Mach das Licht dunkler", "Licht dimmen"        |
+| Set the lights                        | "Lights 30%", "Set the lights to 30%"    | "Licht (auf) 30 Prozent", "Stell das Licht auf 30 Prozent"           |
+| Pause media                           | "Stop", "Pause"                          | "Stopp", "Stop", "Pause"                                             |
+| Resume media                          | "Play", "Resume"                         | "Weiter", "Fortsetzen"                                               |
+| Skip a track                          | "Next", "Previous"                       | "Nächster", "Vorheriger", "Zurück"                                   |
+| Change the volume                     | "Louder", "Quieter"                      | "Lauter", "Leiser"                                                   |
+| Set the volume                        | "Volume 50%", "Set the volume to 50%"    | "Lautstärke (auf) 50 Prozent", "Stell die Lautstärke auf 50 Prozent" |
+| Change the temperature setpoint       | "(Make it) warmer", "(Make it) cooler"   | "(Mach es) wärmer", "(Mach es) kühler", "(Mach es) kälter"           |
+
+- Items are found by their own label, synonyms and tags, not by their equipment or Item name.
+- Measurements, status Items and Items you may not change by voice are left out.
+- Items tagged `ColorTemperature` or labeled as a color temperature, e.g. "Color Temperature", are left out.
+  Items with "temp" in their label usually set the color temperature too.
+  Only the temperature commands use them.
+- The brightness, volume and temperature commands change Items by one step.
+  They prefer setpoints.
+  Of the Items of one device, they change the ones whose labels or synonyms match best.
+  For example, "Louder" changes the "Volume" of a speaker rather than its "Slave Volume".
+  Items whose state is unknown are left out.
+- Lights that are off are left out by these commands.
+  If all of them are off, "Brighter" turns them all up and "Darker" is declined.
+  The same applies to volumes at 0 %.
+- "Lights 30%" and "Volume 50%" set the Items to that percentage, also lights that are off.
+  Like the commands above, they change only the best matching Items of a device.
+  Without a percentage, e.g. "Lights 30", the request is handled as a normal request.
+- If no Item in the room matches, the command is declined.
+- Short commands only work as listed and only when the room you are in is known.
+  "Light 2 off" is a normal request.
+
+#### Opening and Closing
+
+In the room you are in, "Close the blinds" or "Rollläden runter" closes all matching Items of that room that can be opened and closed, e.g. rollershutters.
+If none match, e.g. "Close the garage door" from the kitchen, the request is handled as usual.
 
 ## Combining Interpreters
 
