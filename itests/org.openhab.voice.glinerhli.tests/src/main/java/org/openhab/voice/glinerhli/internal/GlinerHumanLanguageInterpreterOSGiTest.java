@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
@@ -31,18 +32,27 @@ import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.items.events.ItemCommandEvent;
+import org.openhab.core.library.items.ColorItem;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.items.RollershutterItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.UpDownType;
+import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.voice.security.ItemPermissionResolver;
 import org.openhab.core.voice.text.InterpretationException;
+import org.openhab.core.voice.text.InterpreterContext;
 import org.openhab.core.voice.text.UnrecoverableInterpretationException;
+import org.openhab.core.voice.text.conversation.Conversation;
+import org.openhab.core.voice.text.conversation.ConversationException;
+import org.openhab.core.voice.text.conversation.ConversationRole;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.retrieval.TextEmbedder;
 
@@ -109,6 +119,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
     @AfterEach
     public void tearDown() {
         metadataRegistry.remove(new MetadataKey(ItemPermissionResolver.VOICE_SYSTEM_NAMESPACE, KITCHEN_CEILING_LIGHT));
+        metadataRegistry.remove(new MetadataKey(ItemPermissionResolver.VOICE_SYSTEM_NAMESPACE, "IT_Den_Status_Light"));
     }
 
     private static TextEmbedder createSemanticStubEmbedder() {
@@ -141,6 +152,20 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                     return new float[] { 0.0f, 0.0f, 1.0f, 0.0f };
                 }
                 return new float[] { 1.0f, 0.0f, 0.0f, 0.0f };
+            }
+        };
+    }
+
+    private static TextEmbedder uniformEmbedder() {
+        return new TextEmbedder() {
+            @Override
+            public float[] embedDocument(String title, String content) {
+                return new float[] { 1.0f };
+            }
+
+            @Override
+            public float[] embedQuery(String query) {
+                return new float[] { 1.0f };
             }
         };
     }
@@ -258,6 +283,323 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertEquals("Living Room Temperature is 21,5 °C",
                 german.interpret(Locale.GERMAN, "Wie ist die Temperatur im Wohnzimmer?"));
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void prefersItemsInTheDialogLocation() throws InterpretationException, ConversationException {
+        GroupItem bedroom = new GroupItem("IT_Bedroom");
+        bedroom.setLabel("Bedroom");
+        bedroom.addTag("Bedroom");
+
+        SwitchItem bedroomLight = new SwitchItem("IT_Bedroom_Ceiling_Light");
+        bedroomLight.setLabel("Bedroom Ceiling Light");
+        bedroomLight.addTag("Switch");
+        bedroomLight.addTag("Light");
+        bedroomLight.addGroupName("IT_Bedroom");
+
+        registerItems(new TestItemProvider().add(bedroom).add(bedroomLight));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_ON, 0.92f, "ceiling light", null, null, false)),
+                uniformEmbedder(), new GlinerHliConfiguration());
+
+        assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, "Turn on the ceiling light"));
+
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, "Turn on the ceiling light");
+        String response = interpreter.interpret(Locale.ENGLISH,
+                new InterpreterContext(conversation, List.of(), "IT_Bedroom", null));
+
+        assertEquals("Turned on Bedroom Ceiling Light.", response);
+        assertEquals("IT_Bedroom_Ceiling_Light", singleCommandEvent().getItemName());
+        Conversation.Message answer = Objects.requireNonNull(conversation.getLastMessage());
+        assertEquals(ConversationRole.OPENHAB, answer.role());
+        assertEquals(response, answer.content());
+    }
+
+    @Test
+    public void appliesShortCommandsToAllMatchingItemsInTheDialogLocation()
+            throws InterpretationException, ConversationException {
+        GroupItem den = new GroupItem("IT_Den");
+        den.setLabel("Den");
+        den.addTag("Room");
+
+        GroupItem hall = new GroupItem("IT_Hall");
+        hall.setLabel("Hall");
+        hall.addTag("Corridor");
+
+        SwitchItem ceilingLight = new SwitchItem("IT_Den_Ceiling_Light");
+        ceilingLight.setLabel("Ceiling Light");
+        ceilingLight.addTag("Switch");
+        ceilingLight.addTag("Light");
+        ceilingLight.addGroupName("IT_Den");
+        ceilingLight.setState(OnOffType.OFF);
+
+        DimmerItem floorLamp = new DimmerItem("IT_Den_Floor_Lamp");
+        floorLamp.setLabel("Floor Lamp");
+        floorLamp.addTag("Control");
+        floorLamp.addTag("Light");
+        floorLamp.addGroupName("IT_Den");
+        floorLamp.setState(PercentType.ZERO);
+
+        DimmerItem lampTemperature = new DimmerItem("IT_Den_Floor_Lamp_Temp");
+        lampTemperature.setLabel("Floor Lamp Temp");
+        lampTemperature.addTag("Light");
+        lampTemperature.addGroupName("IT_Den");
+        lampTemperature.setState(new PercentType(61));
+
+        // A group whose members have no label stands in for them
+        GroupItem shelfLights = new GroupItem("IT_Den_Shelf_Lights", new SwitchItem("IT_Den_Shelf_Lights_base"));
+        shelfLights.setLabel("Shelf Lights");
+        shelfLights.addTag("Light");
+        shelfLights.addGroupName("IT_Den");
+
+        SwitchItem shelfLight = new SwitchItem("IT_Den_Shelf_Light_1");
+        shelfLight.addGroupName("IT_Den_Shelf_Lights");
+        shelfLight.setState(OnOffType.OFF);
+
+        SwitchItem statusLight = new SwitchItem("IT_Den_Status_Light");
+        statusLight.setLabel("Status Light");
+        statusLight.addTag("Light");
+        statusLight.addGroupName("IT_Den");
+
+        SwitchItem otherLight = new SwitchItem("IT_Other_Light");
+        otherLight.setLabel("Porch Light");
+        otherLight.addTag("Light");
+
+        registerItems(new TestItemProvider().add(den).add(hall).add(ceilingLight).add(floorLamp).add(lampTemperature)
+                .add(shelfLights).add(shelfLight).add(statusLight).add(otherLight));
+        metadataRegistry
+                .add(new Metadata(new MetadataKey(ItemPermissionResolver.VOICE_SYSTEM_NAMESPACE, "IT_Den_Status_Light"),
+                        "", Map.of(ItemPermissionResolver.PERMISSION_PROPERTY, "READ_ONLY")));
+        waitForAssert(() -> assertEquals(org.openhab.core.voice.security.ItemPermission.READ_ONLY,
+                permissionResolver.getPermission(statusLight)));
+        // Short commands skip Stage 1, which understands nothing here
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        assertThrows(InterpretationException.class, () -> interpreter.interpret(Locale.ENGLISH, "Lights"));
+
+        // Neither the color temperature nor the read-only status light is switched
+        Map<String, OnOffType> allOn = Map.of("IT_Den_Ceiling_Light", OnOffType.ON, "IT_Den_Floor_Lamp", OnOffType.ON,
+                "IT_Den_Shelf_Lights", OnOffType.ON);
+        interpretIn(interpreter, "Lights", "IT_Den");
+        assertCommands(allOn);
+
+        // One light on, here a member of the group, is enough to switch them all off
+        shelfLight.setState(OnOffType.ON);
+        interpretIn(interpreter, "Lights", "IT_Den");
+        assertCommands(Map.of("IT_Den_Ceiling_Light", OnOffType.OFF, "IT_Den_Floor_Lamp", OnOffType.OFF,
+                "IT_Den_Shelf_Lights", OnOffType.OFF));
+
+        interpretIn(interpreter, "Lights on, please.", "IT_Den");
+        assertCommands(allOn);
+
+        // Nothing in the hall matches and the whole home is not searched. The next interpreter may try.
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpretIn(interpreter, "Lights off", "IT_Hall"));
+        assertFalse(e instanceof UnrecoverableInterpretationException);
+        // "Light 2 off" names a single light
+        assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Light 2 off", "IT_Den"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void changesTheBrightnessOfTheLightsThatAreOn() throws InterpretationException, ConversationException {
+        GroupItem study = new GroupItem("IT_Study");
+        study.setLabel("Study");
+        study.addTag("Room");
+
+        DimmerItem ceilingLight = new DimmerItem("IT_Study_Ceiling_Light");
+        ceilingLight.setLabel("Ceiling Light");
+        ceilingLight.addTag("Light");
+        ceilingLight.addGroupName("IT_Study");
+        ceilingLight.setState(new PercentType(40));
+
+        DimmerItem floorLamp = new DimmerItem("IT_Study_Floor_Lamp");
+        floorLamp.setLabel("Floor Lamp");
+        floorLamp.addTag("Control");
+        floorLamp.addTag("Light");
+        floorLamp.addGroupName("IT_Study");
+        floorLamp.setState(PercentType.ZERO);
+
+        DimmerItem lampTemperature = new DimmerItem("IT_Study_Floor_Lamp_Temp");
+        lampTemperature.setLabel("Floor Lamp Temp");
+        lampTemperature.addTag("Light");
+        lampTemperature.addGroupName("IT_Study");
+        lampTemperature.setState(new PercentType(61));
+
+        SwitchItem readingLight = new SwitchItem("IT_Study_Reading_Light");
+        readingLight.setLabel("Reading Light");
+        readingLight.addTag("Light");
+        readingLight.addGroupName("IT_Study");
+        readingLight.setState(OnOffType.ON);
+
+        registerItems(new TestItemProvider().add(study).add(ceilingLight).add(floorLamp).add(lampTemperature)
+                .add(readingLight));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        // The floor lamp is off. The lamp temperature and the switch are left out.
+        interpretIn(interpreter, "Brighter", "IT_Study");
+        assertCommands(Map.of("IT_Study_Ceiling_Light", IncreaseDecreaseType.INCREASE));
+        interpretIn(interpreter, "Dim the lights", "IT_Study");
+        assertCommands(Map.of("IT_Study_Ceiling_Light", IncreaseDecreaseType.DECREASE));
+
+        // With all of them off, they are all turned up
+        ceilingLight.setState(PercentType.ZERO);
+        interpretIn(interpreter, "Make it brighter", "IT_Study");
+        assertCommands(Map.of("IT_Study_Ceiling_Light", IncreaseDecreaseType.INCREASE, "IT_Study_Floor_Lamp",
+                IncreaseDecreaseType.INCREASE));
+
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpretIn(interpreter, "Darker", "IT_Study"));
+        assertFalse(e instanceof UnrecoverableInterpretationException);
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void setsTheLightsAndTheVolumeInTheRoom() throws InterpretationException, ConversationException {
+        GroupItem lounge = new GroupItem("IT_Lounge");
+        lounge.setLabel("Lounge");
+        lounge.addTag("Room");
+
+        DimmerItem ceilingLight = new DimmerItem("IT_Lounge_Ceiling_Light");
+        ceilingLight.setLabel("Ceiling Light");
+        ceilingLight.addTag("Light");
+        ceilingLight.addGroupName("IT_Lounge");
+        ceilingLight.setState(PercentType.ZERO);
+
+        ColorItem lamp = new ColorItem("IT_Lounge_Lamp");
+        lamp.setLabel("Lamp");
+        lamp.addTag("Light");
+        lamp.addGroupName("IT_Lounge");
+
+        DimmerItem lampTemperature = new DimmerItem("IT_Lounge_Lamp_Temp");
+        lampTemperature.setLabel("Lamp Temp");
+        lampTemperature.addTag("Light");
+        lampTemperature.addGroupName("IT_Lounge");
+
+        SwitchItem readingLight = new SwitchItem("IT_Lounge_Reading_Light");
+        readingLight.setLabel("Reading Light");
+        readingLight.addTag("Light");
+        readingLight.addGroupName("IT_Lounge");
+
+        GroupItem receiver = new GroupItem("IT_Lounge_Receiver");
+        receiver.setLabel("Receiver");
+        receiver.addTag("Receiver");
+        receiver.addGroupName("IT_Lounge");
+
+        DimmerItem volume = new DimmerItem("IT_Lounge_Receiver_Volume");
+        volume.setLabel("Volume");
+        volume.addTag("SoundVolume");
+        volume.addGroupName("IT_Lounge_Receiver");
+
+        DimmerItem slaveVolume = new DimmerItem("IT_Lounge_Receiver_Slave_Volume");
+        slaveVolume.setLabel("Slave Volume");
+        slaveVolume.addTag("SoundVolume");
+        slaveVolume.addGroupName("IT_Lounge_Receiver");
+
+        registerItems(new TestItemProvider().add(lounge).add(ceilingLight).add(lamp).add(lampTemperature)
+                .add(readingLight).add(receiver).add(volume).add(slaveVolume));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        // Lights that are off are set too. The lamp temperature and the switch are left out.
+        interpretIn(interpreter, "Lights 30%", "IT_Lounge");
+        assertCommands(Map.of("IT_Lounge_Ceiling_Light", new PercentType(30), "IT_Lounge_Lamp", new PercentType(30)));
+        interpretIn(interpreter, "Volume fifty percent", "IT_Lounge");
+        assertCommands(Map.of("IT_Lounge_Receiver_Volume", new PercentType(50)));
+
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpretIn(interpreter, "Lights 120%", "IT_Lounge"));
+        assertFalse(e instanceof UnrecoverableInterpretationException);
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void opensAndClosesWhatTheUtteranceNamesInTheRoom() throws InterpretationException, ConversationException {
+        GroupItem office = new GroupItem("IT_Office");
+        office.setLabel("Office");
+        office.addTag("Office");
+
+        GroupItem garage = new GroupItem("IT_Garage");
+        garage.setLabel("Garage");
+        garage.addTag("Garage");
+
+        RollershutterItem officeShades = new RollershutterItem("IT_Office_Shades");
+        officeShades.setLabel("Office Shades");
+        officeShades.addGroupName("IT_Office");
+
+        RollershutterItem doorShade = new RollershutterItem("IT_Office_Door_Shade");
+        doorShade.setLabel("Door Shade");
+        doorShade.addGroupName("IT_Office");
+
+        SwitchItem officeLamp = new SwitchItem("IT_Office_Lamp");
+        officeLamp.setLabel("Lamp");
+        officeLamp.addTag("Light");
+        officeLamp.addGroupName("IT_Office");
+
+        RollershutterItem kitchenBlinds = new RollershutterItem("IT_Kitchen_Blinds");
+        kitchenBlinds.setLabel("Kitchen Blinds");
+        kitchenBlinds.addGroupName("IT_Kitchen");
+
+        RollershutterItem garageDoor = new RollershutterItem("IT_Garage_Door");
+        garageDoor.setLabel("Garage Door");
+        garageDoor.addTag("OpenLevel");
+        garageDoor.addGroupName("IT_Garage");
+
+        registerItems(new TestItemProvider().add(office).add(garage).add(officeShades).add(doorShade).add(officeLamp)
+                .add(kitchenBlinds).add(garageDoor));
+        // Stage 1 takes the words after "Close the" as the device. It understands nothing else.
+        IntentExtractor extractor = new IntentExtractor() {
+            @Override
+            public ParsedUtterance parse(Locale locale, String text, float confidenceThreshold) {
+                return text.startsWith("Close the ")
+                        ? new ParsedUtterance(Intent.CLOSE, 0.9f, text.substring("Close the ".length()), null, null,
+                                false)
+                        : new ParsedUtterance(null, 0.0f, null, null, null, false);
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(extractor, uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        interpretIn(interpreter, "Close the shades", "IT_Office");
+        assertCommands(Map.of("IT_Office_Shades", UpDownType.DOWN, "IT_Office_Door_Shade", UpDownType.DOWN));
+        interpretIn(interpreter, "Open the office shades, please", "IT_Office");
+        assertCommands(Map.of("IT_Office_Shades", UpDownType.UP, "IT_Office_Door_Shade", UpDownType.UP));
+        interpretIn(interpreter, "Raise the door shade", "IT_Office");
+        assertCommands(Map.of("IT_Office_Door_Shade", UpDownType.UP));
+
+        // Nothing in the office has these names. Stage 1 finds them elsewhere.
+        interpretIn(interpreter, "Close the kitchen blinds", "IT_Office");
+        assertCommands(Map.of("IT_Kitchen_Blinds", UpDownType.DOWN));
+        interpretIn(interpreter, "Close the garage door", "IT_Office");
+        assertCommands(Map.of("IT_Garage_Door", UpDownType.DOWN));
+
+        assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Lower the volume", "IT_Office"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    private static String interpretIn(GlinerHumanLanguageInterpreter interpreter, String utterance, String location)
+            throws InterpretationException, ConversationException {
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, utterance);
+        return interpreter.interpret(Locale.ENGLISH, new InterpreterContext(conversation, List.of(), location, null));
+    }
+
+    private void assertCommands(Map<String, ? extends Command> expected) {
+        Map<String, Object> commands = eventPublisher.getCommandEvents().stream()
+                .collect(Collectors.toMap(ItemCommandEvent::getItemName, ItemCommandEvent::getItemCommand));
+        assertEquals(expected, commands);
+        eventPublisher.clear();
     }
 
     @Test
