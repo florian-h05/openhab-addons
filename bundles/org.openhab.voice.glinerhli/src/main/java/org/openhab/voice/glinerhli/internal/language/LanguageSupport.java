@@ -19,7 +19,9 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.HSBType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
 
 /**
  * Language-specific NLP rules for Stage 1 fallback intent/quantifier resolution, Stage 2 lexical matching, and Stage 3
@@ -61,6 +63,12 @@ public interface LanguageSupport {
     boolean isQueryStopWord(String word);
 
     /**
+     * Returns {@code true} if the location slot is part of a phrase of the utterance that means the room the speaker is
+     * in, e.g. "room" in "Turn off the heating in this room".
+     */
+    boolean namesSpeakerRoom(String location, String utterance);
+
+    /**
      * Returns {@code true} if the {@code action_phrase} or full utterance contains a preposition indicating an
      * absolute target value (e.g. {@code to}).
      */
@@ -80,7 +88,8 @@ public interface LanguageSupport {
     Intent resolveFallbackIntent(@Nullable String actionPhrase, @Nullable String commandValue, String utterance);
 
     /**
-     * Normalizes localized decimal separators and spoken unit words into a form parseable by openHAB types.
+     * Normalizes localized decimal separators, spelled-out numbers up to 100 and spoken unit words into a form
+     * parseable by openHAB types.
      */
     String normalizeValue(String rawValue);
 
@@ -104,4 +113,33 @@ public interface LanguageSupport {
      * Adds the words of all synonyms of the given words to them.
      */
     Set<String> expandSemanticTokens(Set<String> words);
+
+    /**
+     * Returns the short command the whole utterance consists of, e.g. "lights off" or "lights 30%", or {@code null} if
+     * it is none.
+     */
+    @Nullable
+    ShortCommand shortCommand(String utterance);
+
+    /**
+     * Returns the open or close command the utterance consists of, e.g. "close the blinds", or {@code null}. "Close all
+     * blinds" returns {@code null}.
+     */
+    @Nullable
+    ShortCommand openCloseCommand(String utterance);
+
+    /**
+     * Returns {@code true} if the item label names a color temperature, e.g. "Color Temperature".
+     */
+    boolean namesColorTemperature(String label);
+
+    /**
+     * Returns {@code true} if the item label names a temperature, also abbreviated, e.g. "Hue Lamp 1 Temp".
+     */
+    boolean namesTemperature(String label);
+
+    /**
+     * Returns the lowercase words of an "On" or "Off" option label, e.g. "aus". English words are always included.
+     */
+    Set<String> onOffWords(OnOffType state);
 }

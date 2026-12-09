@@ -178,7 +178,43 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Locks
                 command("Turn on the garage door lock", "Garage_BackDoor_Lock", OnOffType.ON), //
                 command("Turn off the garage door lock", "Garage_BackDoor_Lock", OnOffType.OFF), //
-                command("Turn on the front door lock", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON));
+                command("Turn on the front door lock", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                // Speaker's location
+                commandIn("gOffice", "Set the volume to 30%", "Office_Speaker_Volume", QuantityType.valueOf("30 %")), //
+                commandIn("gBedroom", "Set the temperature to 19 degrees", "Bedroom_HVAC_TemperatureSet",
+                        QuantityType.valueOf("19 °C")), //
+                commandIn("gOffice", "Turn off the heating", "Office_HVAC_Heating", OnOffType.OFF), //
+                commandIn("gOffice", "Turn on the heating in the kitchen", "Kitchen_HVAC_Heating", OnOffType.ON), //
+                commandIn("gLivingRoom", "Open the shutter", "LivingRoom_Shutter", UpDownType.UP), //
+                commandIn("gLivingRoom", "Turn on the AC", "LivingRoom_HVAC_AC", OnOffType.ON), //
+                commandIn("gLivingRoom", "Pause the music", "LivingRoom_Receiver_Playback", PlayPauseType.PAUSE), //
+                commandIn("gLivingRoom", "Next song", "LivingRoom_Receiver_Playback", NextPreviousType.NEXT), //
+                commandIn("gOffice", "Turn off the heating in this room", "Office_HVAC_Heating", OnOffType.OFF), //
+                commandIn("gKitchen", "Make the light brighter", "Kitchen_CeilingLight", IncreaseDecreaseType.INCREASE), //
+                // Short commands
+                commandIn("gBedroom", "Lights", "Bedroom_Light", OnOffType.ON), //
+                commandIn("gBathroom", "Lights on", "Bathroom_Light", OnOffType.ON), //
+                commandIn("gCellar", "Lights off", "Cellar_Light", OnOffType.OFF), //
+                // The shelf light is a switch
+                commandIn("gKitchen", "Brighter", "Kitchen_CeilingLight", IncreaseDecreaseType.INCREASE), //
+                commandIn("gKitchen", "Make it brighter", "Kitchen_CeilingLight", IncreaseDecreaseType.INCREASE), //
+                commandIn("gKitchen", "Darker", "Kitchen_CeilingLight", IncreaseDecreaseType.DECREASE), //
+                commandIn("gKitchen", "Dim the lights", "Kitchen_CeilingLight", IncreaseDecreaseType.DECREASE), //
+                commandIn("gKitchen", "Lights 30%", "Kitchen_CeilingLight", new PercentType(30)), //
+                commandIn("gKitchen", "Lights thirty percent", "Kitchen_CeilingLight", new PercentType(30)), //
+                commandIn("gKitchen", "Volume 50%", "Kitchen_Speaker_Volume", QuantityType.valueOf("50 %")), //
+                commandIn("gLivingRoom", "Stop", "LivingRoom_Receiver_Playback", PlayPauseType.PAUSE), //
+                commandIn("gKitchen", "Pause", "Kitchen_Speaker_Playback", PlayPauseType.PAUSE), //
+                commandIn("gOffice", "Play", "Office_Speaker_Playback", PlayPauseType.PLAY), //
+                commandIn("gKitchen", "Resume", "Kitchen_Speaker_Playback", PlayPauseType.PLAY), //
+                commandIn("gLivingRoom", "Next", "LivingRoom_Receiver_Playback", NextPreviousType.NEXT), //
+                commandIn("gOffice", "Previous", "Office_Speaker_Playback", NextPreviousType.PREVIOUS), //
+                commandIn("gKitchen", "Louder", "Kitchen_Speaker_Volume", QuantityType.valueOf("26 %")), //
+                commandIn("gLivingRoom", "Quieter", "LivingRoom_Receiver_Volume", QuantityType.valueOf("24 %")), //
+                commandIn("gBedroom", "Make it warmer", "Bedroom_HVAC_TemperatureSet", QuantityType.valueOf("21.5 °C")), //
+                // Not the color temperature of the floor lamp
+                commandIn("gLivingRoom", "Warmer", "LivingRoom_HVAC_TemperatureSet", QuantityType.valueOf("22 °C")), //
+                commandIn("gCellar", "Cooler", "Cellar_HVAC_TemperatureSet", QuantityType.valueOf("19.5 °C")));
     }
 
     @Override
@@ -244,7 +280,10 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 query("What is the feed-in tariff?", "Feed-In Tariff is"), //
                 query("What is the battery power?", "Battery Power is 0"), //
                 query("When is sunrise?", "Sunrise Time is"), //
-                query("What is the sun elevation?", "Sun Elevation is"));
+                query("What is the sun elevation?", "Sun Elevation is"), //
+                // Speaker's location
+                queryIn("gKitchen", "What is the temperature?", "20.7 °C"), //
+                queryIn("gBathroom", "What is the current temperature?", "19.0 °C"));
     }
 
     @Override
@@ -378,24 +417,39 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Set the fridge to 4 degrees"), //
                 // Missing targets
                 reject("Hello"), //
-                reject("Lights"), //
-                reject("Stop"), //
+                rejectWithoutLocation("Lights"), //
+                rejectWithoutLocation("Stop"), //
                 reject("Turn it off"), //
                 reject("Increase the brightness"), //
                 reject("Turn on"), //
                 reject("Open"), //
                 reject("Set it to 50%"), //
-                reject("Make it brighter"), //
+                rejectWithoutLocation("Make it brighter"), //
                 reject("Volume up"), //
-                reject("Next song"), //
+                rejectWithoutLocation("Next song"), //
                 // Ambiguous targets
                 reject("Turn on the light in the office"), //
-                reject("Turn off the heating"), //
+                rejectWithoutLocation("Turn off the heating"), //
+                rejectWithoutLocation("Turn off the heating in this room"), //
                 reject("Turn on the light in the kitchen"), //
                 reject("Turn on the light in Oliver's room"), //
-                reject("Open the shutter"), //
-                reject("Turn on the AC"), //
-                reject("Pause the music"), //
-                reject("Turn on the heating in the corridor"));
+                rejectWithoutLocation("Open the shutter"), //
+                rejectWithoutLocation("Turn on the AC"), //
+                rejectWithoutLocation("Pause the music"), //
+                reject("Turn on the heating in the corridor"), //
+                // Short commands need the speaker's location
+                rejectWithoutLocation("Pause"), //
+                rejectWithoutLocation("Play"), //
+                rejectWithoutLocation("Resume"), //
+                rejectWithoutLocation("Next"), //
+                rejectWithoutLocation("Previous"), //
+                rejectWithoutLocation("Louder"), //
+                rejectWithoutLocation("Quieter"), //
+                rejectWithoutLocation("Brighter"), //
+                rejectWithoutLocation("Dim the lights"), //
+                rejectWithoutLocation("Lights 30%"), //
+                rejectWithoutLocation("Make it warmer"), //
+                rejectWithoutLocation("Warmer"), //
+                rejectWithoutLocation("Cooler"));
     }
 }
