@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.glinerhli.internal.extraction;
+package org.openhab.voice.glinerhli.internal.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,16 +42,14 @@ class Gliner2ConfigTest {
                  "classifier": "onnx/classifier.onnx", "size_mb": 233}}}""");
 
         Gliner2Config config = Gliner2Config.read(configPath);
-        Gliner2Config.OnnxFiles files = config.variant("int4", configPath);
+        Gliner2Config.OnnxFiles files = config.variant("int4");
         assertEquals("onnx/encoder_int4.onnx", files.encoder());
         assertEquals("onnx/boundary.onnx", files.boundary());
         assertEquals("onnx/classifier.onnx", files.classifier());
 
-        GlinerIntentExtractor.SpecialTokens tokens = GlinerIntentExtractor.parseSpecialTokens(config);
-        assertEquals(42L, tokens.sepText());
-        assertEquals(7L, tokens.entityLabel());
-        // Tokens missing from the configuration fall back to the GLiNER 2.5 defaults
-        assertEquals(250102L, tokens.sepStruct());
+        assertEquals(42L, config.specialToken("[SEP_TEXT]", 250103L));
+        assertEquals(7L, config.specialToken("[E]", 250106L));
+        assertEquals(250102L, config.specialToken("[SEP_STRUCT]", 250102L));
     }
 
     @Test
@@ -60,9 +58,9 @@ class Gliner2ConfigTest {
                 {"onnx_files": {"fp32": {"encoder": "onnx/encoder.onnx", "boundary": "onnx/boundary.onnx"}}}""");
 
         Gliner2Config config = Gliner2Config.read(configPath);
-        IOException e = assertThrows(IOException.class, () -> config.variant("int4", configPath));
+        IOException e = assertThrows(IOException.class, () -> config.variant("int4"));
         assertTrue(String.valueOf(e.getMessage()).contains("Variant 'int4' not found"), e.getMessage());
-        assertNull(config.variant("fp32", configPath).classifier());
+        assertNull(config.variant("fp32").classifier());
     }
 
     private Path write(String json) throws IOException {
