@@ -14,6 +14,7 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -167,6 +168,12 @@ class EnglishLanguageSupportTest {
         assertEquals("twenty one point", english.normalizeValue("twenty one point"));
         assertTrue(english.isNumberWord("Point"));
         assertFalse(english.isNumberWord("a"));
+    }
+
+    @Test
+    void readsLongValues() {
+        String words = "one ".repeat(10000) + "x";
+        assertEquals(words, assertTimeoutPreemptively(Duration.ofSeconds(10), () -> english.normalizeValue(words)));
     }
 
     @Test

@@ -96,9 +96,9 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             "ninety");
     private static final String NUMBER_WORD = "\\b(?:" + String.join("|", SMALL_NUMBERS) + "|" + String.join("|", TENS)
             + "|hundred|thousand|point)\\b";
-    // E.g. "a hundred and twenty" or "twenty-one point five"
-    private static final Pattern SPELLED_NUMBER = Pattern.compile(
-            "(?iu)(?:\\ba\\s+(?=hundred|thousand))?" + NUMBER_WORD + "(?:(?:[\\s-]+|\\s+and\\s+)" + NUMBER_WORD + ")*");
+    // E.g. "a hundred and twenty" or "twenty-one point five". The possessive loop keeps the stack flat on long values.
+    private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?:\\ba\\s+(?=hundred|thousand))?" + NUMBER_WORD
+            + "(?:(?:[\\s-]+|\\s+and\\s+)" + NUMBER_WORD + ")*+");
 
     @Override
     public String normalizeValue(String rawValue) {

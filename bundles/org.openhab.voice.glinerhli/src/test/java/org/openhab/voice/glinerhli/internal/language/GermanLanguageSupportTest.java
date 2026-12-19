@@ -14,6 +14,7 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -156,6 +157,12 @@ class GermanLanguageSupportTest {
         // "ein" alone is an article
         assertEquals("ein", german.normalizeValue("ein"));
         assertFalse(german.isNumberWord("ein"));
+    }
+
+    @Test
+    void readsLongValues() {
+        String words = "achtzehn ".repeat(10000) + "x";
+        assertEquals(words, assertTimeoutPreemptively(Duration.ofSeconds(10), () -> german.normalizeValue(words)));
     }
 
     @Test

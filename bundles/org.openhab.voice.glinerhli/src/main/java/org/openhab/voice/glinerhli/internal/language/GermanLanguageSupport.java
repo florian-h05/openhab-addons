@@ -14,6 +14,8 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static java.util.Map.entry;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -95,12 +97,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             "neun");
     private static final Map<String, Integer> TENS = Map.of("zwanzig", 20, "dreißig", 30, "dreissig", 30, "vierzig", 40,
             "fünfzig", 50, "sechzig", 60, "siebzig", 70, "achtzig", 80, "neunzig", 90);
-    private static final String NUMBER_PARTS = "(?:" + String.join("|", SMALL_NUMBERS) + "|"
-            + String.join("|", TENS.keySet()) + "|ein|und|hundert|tausend)+";
+    private static final String NUMBER_WORD = numberWordPattern();
     // E.g. "dreihundertfünfzig", "drei hundert fünfzig" or "einundzwanzig komma fünf". Not "\b", which ends a word
     // at "ß".
-    private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?<!\\p{L})" + NUMBER_PARTS + "(?:\\s+"
-            + NUMBER_PARTS + ")*(?:\\s+komma(?:\\s+" + NUMBER_PARTS + ")+)?(?!\\p{L})");
+    private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?<!\\p{L})" + NUMBER_WORD + "(?:\\s+"
+            + NUMBER_WORD + ")*+(?:\\s+komma(?:\\s+" + NUMBER_WORD + ")++)?");
 
     @Override
     public String normalizeValue(String rawValue) {
@@ -115,6 +116,19 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
         // A bare "Grad" does not name the scale, so the value is interpreted in the item's unit (°C or °F)
         normalized = normalized.replaceAll("(?iu)\\bgrad\\b", "");
         return normalized.replaceAll("\\s+", " ").trim();
+    }
+
+    /**
+     * Matches a word made of number parts, e.g. "dreihundertfünfzig". The parts are tried longest first and never
+     * again in other combinations, e.g. "achtzehn" rather than also "acht" + "zehn". That keeps matching linear and the
+     * stack flat on long values.
+     */
+    private static String numberWordPattern() {
+        List<String> parts = new ArrayList<>(SMALL_NUMBERS);
+        parts.addAll(TENS.keySet());
+        parts.addAll(List.of("ein", "und", "hundert", "tausend"));
+        parts.sort(Comparator.comparingInt(String::length).reversed());
+        return "(?:" + String.join("|", parts) + ")++(?!\\p{L})";
     }
 
     /**
