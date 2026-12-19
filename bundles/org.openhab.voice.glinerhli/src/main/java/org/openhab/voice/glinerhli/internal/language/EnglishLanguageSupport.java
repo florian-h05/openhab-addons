@@ -14,14 +14,16 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static java.util.Map.entry;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.voice.glinerhli.internal.Intent;
@@ -92,13 +94,18 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             "seventeen", "eighteen", "nineteen");
     private static final List<String> TENS = List.of("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
             "ninety");
-    private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)\\b(?:(?:a|one)\\s+)?(hundred)\\b|\\b("
-            + String.join("|", TENS) + ")(?:[\\s-]+(" + String.join("|", SMALL_NUMBERS.subList(1, 10)) + "))?\\b|\\b("
-            + String.join("|", SMALL_NUMBERS) + ")\\b");
+    private static final String NUMBER_WORD = "\\b(?:" + String.join("|", SMALL_NUMBERS) + "|" + String.join("|", TENS)
+            + "|hundred|thousand|point)\\b";
+    // E.g. "a hundred and twenty" or "twenty-one point five"
+    private static final Pattern SPELLED_NUMBER = Pattern.compile(
+            "(?iu)(?:\\ba\\s+(?=hundred|thousand))?" + NUMBER_WORD + "(?:(?:[\\s-]+|\\s+and\\s+)" + NUMBER_WORD + ")*");
 
     @Override
     public String normalizeValue(String rawValue) {
-        String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(EnglishLanguageSupport::toDigits);
+        String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(number -> {
+            String digits = toDigits(number.group());
+            return Matcher.quoteReplacement(digits != null ? digits : number.group());
+        });
         normalized = normalized.replaceAll("(?iu)\\bpercent\\b", "%");
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\s+celsius\\b", "°C");
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\s+fahrenheit\\b", "°F");
@@ -107,21 +114,69 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
         return normalized.replaceAll("\\s+", " ").trim();
     }
 
-    private static String toDigits(MatchResult number) {
-        if (number.group(1) != null) {
-            return "100";
+    /**
+     * Returns the number the words spell, e.g. "350" for "three hundred fifty", or {@code null} if they do not spell
+     * one number, e.g. "twenty thirty".
+     */
+    private static @Nullable String toDigits(String words) {
+        List<String> tokens = Arrays.stream(words.toLowerCase(Locale.ROOT).split("[\\s-]+"))
+                .filter(token -> !"a".equals(token) && !"and".equals(token)).toList();
+        int point = tokens.indexOf("point");
+        List<String> whole = point < 0 ? tokens : tokens.subList(0, point);
+        long thousands = 0;
+        long rest = 0;
+        for (String token : whole) {
+            if ("hundred".equals(token)) {
+                if (rest >= 100) {
+                    return null;
+                }
+                rest = Math.max(rest, 1) * 100;
+            } else if ("thousand".equals(token)) {
+                if (thousands > 0) {
+                    return null;
+                }
+                thousands = Math.max(rest, 1) * 1000;
+                rest = 0;
+            } else {
+                int small = SMALL_NUMBERS.indexOf(token);
+                int value = small >= 0 ? small : 20 + 10 * TENS.indexOf(token);
+                long lastTwoDigits = rest % 100;
+                // "twenty one" but not "one two", "twenty fifteen" or "zero five"
+                boolean follows = value >= 10 ? lastTwoDigits == 0
+                        : lastTwoDigits == 0 || (lastTwoDigits >= 20 && lastTwoDigits % 10 == 0);
+                if (!follows || (value == 0 && whole.size() > 1)) {
+                    return null;
+                }
+                rest += value;
+            }
         }
-        String tens = number.group(2);
-        if (tens != null) {
-            String unit = number.group(3);
-            return String.valueOf(20 + 10 * TENS.indexOf(tens.toLowerCase(Locale.ROOT))
-                    + (unit != null ? SMALL_NUMBERS.indexOf(unit.toLowerCase(Locale.ROOT)) : 0));
+        StringBuilder digits = new StringBuilder().append(thousands + rest);
+        if (point >= 0) {
+            List<String> decimals = tokens.subList(point + 1, tokens.size());
+            if (decimals.isEmpty()) {
+                return null;
+            }
+            digits.append('.');
+            for (String token : decimals) {
+                int digit = SMALL_NUMBERS.indexOf(token);
+                if (digit < 0 || digit > 9) {
+                    return null;
+                }
+                digits.append(digit);
+            }
         }
-        return String.valueOf(SMALL_NUMBERS.indexOf(number.group(4).toLowerCase(Locale.ROOT)));
+        return digits.toString();
+    }
+
+    @Override
+    public boolean isNumberWord(String word) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        return SMALL_NUMBERS.contains(lower) || TENS.contains(lower) || "hundred".equals(lower)
+                || "thousand".equals(lower) || "point".equals(lower);
     }
 
     private static final Map<String, Set<String>> SEMANTIC_SYNONYMS = Map.ofEntries( //
-            Map.entry("light", Set.of("light", "lightbulb", "downlight")), //
+            Map.entry("light", Set.of("light", "lightbulb", "downlight", "lamp")), //
             Map.entry("lamp", Set.of("light", "lamp")), //
             Map.entry("lamps", Set.of("light", "lamp")), //
             Map.entry("bulb", Set.of("light", "lightbulb")), //
@@ -189,6 +244,14 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             Map.entry("previous", new ShortCommand(Intent.PREVIOUS, null)), //
             Map.entry("louder", new ShortCommand(Intent.INCREASE, "volume")), //
             Map.entry("quieter", new ShortCommand(Intent.DECREASE, "volume")), //
+            Map.entry("volume up", new ShortCommand(Intent.INCREASE, "volume")), //
+            Map.entry("volume down", new ShortCommand(Intent.DECREASE, "volume")), //
+            Map.entry("turn it up", new ShortCommand(Intent.INCREASE, "volume")), //
+            Map.entry("turn it down", new ShortCommand(Intent.DECREASE, "volume")), //
+            Map.entry("turn up the volume", new ShortCommand(Intent.INCREASE, "volume")), //
+            Map.entry("turn down the volume", new ShortCommand(Intent.DECREASE, "volume")), //
+            Map.entry("turn the volume up", new ShortCommand(Intent.INCREASE, "volume")), //
+            Map.entry("turn the volume down", new ShortCommand(Intent.DECREASE, "volume")), //
             Map.entry("warmer", new ShortCommand(Intent.INCREASE, "temperature")), //
             Map.entry("make it warmer", new ShortCommand(Intent.INCREASE, "temperature")), //
             Map.entry("cooler", new ShortCommand(Intent.DECREASE, "temperature")), //
@@ -208,6 +271,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             Map.entry("set volume to", new ShortCommand(Intent.SET_VALUE, "volume")));
 
     private static final Set<String> POLITE_WORDS = Set.of("please");
+    private static final Set<String> FILLER_WORDS = Set.of("so", "ok", "okay", "um", "uh", "and");
 
     // Speech recognition often adds an ending, e.g. "Closed the blinds"
     private static final List<Pattern> OPEN_CLOSE_COMMANDS = List.of(Pattern.compile(
@@ -235,6 +299,11 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     protected Set<String> politeWords() {
         return POLITE_WORDS;
+    }
+
+    @Override
+    protected Set<String> fillerWords() {
+        return FILLER_WORDS;
     }
 
     @Override

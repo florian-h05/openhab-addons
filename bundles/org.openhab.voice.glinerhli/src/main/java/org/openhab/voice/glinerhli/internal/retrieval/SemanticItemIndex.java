@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -33,6 +34,7 @@ import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemRegistryChangeListener;
+import org.openhab.core.items.ItemUtil;
 import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.types.UnDefType;
@@ -269,6 +271,15 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
                     (item, coverage) -> bestByEquipment.merge(hierarchy.equipmentOf(item), coverage, Math::max));
             coverageByItem.entrySet().removeIf(
                     entry -> !entry.getValue().equals(bestByEquipment.get(hierarchy.equipmentOf(entry.getKey()))));
+        }
+        if (relative) {
+            // A color light's Color and Dimmer points both change its brightness. Change it once.
+            Set<String> dimmed = coverageByItem.keySet().stream()
+                    .filter(item -> CoreItemFactory.DIMMER.equals(ItemUtil.getMainItemType(item.getType())))
+                    .map(hierarchy::equipmentOf).collect(Collectors.toSet());
+            coverageByItem.keySet()
+                    .removeIf(item -> CoreItemFactory.COLOR.equals(ItemUtil.getMainItemType(item.getType()))
+                            && dimmed.contains(hierarchy.equipmentOf(item)));
         }
         Set<Item> matches = coverageByItem.keySet();
         return matches.stream()

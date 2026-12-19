@@ -88,6 +88,21 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void countsLampsAsLights() {
+        assertTrue(english.synonyms("light", false).contains(List.of("lamp")));
+    }
+
+    @Test
+    void ignoresFillerWordsAtTheStartOfShortCommands() {
+        assertEquals(new ShortCommand(Intent.NEXT, null), english.shortCommand("So next."));
+        assertEquals(new ShortCommand(Intent.PLAY, null), english.shortCommand("Um, okay, play"));
+        assertEquals(new ShortCommand(Intent.TURN_OFF, "light"), english.shortCommand("And lights off, please"));
+        assertEquals(new ShortCommand(Intent.CLOSE, "blinds"), english.openCloseCommand("Okay, close the blinds"));
+        assertNull(english.shortCommand("Lights so off"));
+        assertNull(english.shortCommand("So"));
+    }
+
+    @Test
     void recognizesShortCommandsOnlyAsTheWholeUtterance() {
         assertEquals(new ShortCommand(Intent.TOGGLE, "light"), english.shortCommand("Lights"));
         assertEquals(new ShortCommand(Intent.TURN_OFF, "light"), english.shortCommand("Lights off, please."));
@@ -95,12 +110,17 @@ class EnglishLanguageSupportTest {
         assertEquals(new ShortCommand(Intent.INCREASE, "temperature"), english.shortCommand("Make it warmer"));
         assertEquals(new ShortCommand(Intent.INCREASE, "light"), english.shortCommand("Make it brighter."));
         assertEquals(new ShortCommand(Intent.DECREASE, "light"), english.shortCommand("Dim the lights"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "volume"), english.shortCommand("So volume up."));
+        assertEquals(new ShortCommand(Intent.DECREASE, "volume"), english.shortCommand("Turn the volume down"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "volume"), english.shortCommand("Turn it up!"));
         assertNull(english.shortCommand("Turn off the lights"));
         assertNull(english.shortCommand("Stop the music"));
         // Numbers and values are part of the utterance
         assertNull(english.shortCommand("Light 2 off"));
         assertNull(english.shortCommand("Lights 2"));
         assertNull(english.shortCommand("Lights 2 50%"));
+        // Questions never change anything
+        assertNull(english.shortCommand("Lights on?"));
 
         assertEquals(new ShortCommand(Intent.SET_VALUE, "light", "50%"), english.shortCommand("Lights 50%."));
         assertEquals(new ShortCommand(Intent.SET_VALUE, "light", "30 %"),
@@ -135,6 +155,18 @@ class EnglishLanguageSupportTest {
         assertEquals("40 %", english.normalizeValue("forty percent"));
         assertEquals("99", english.normalizeValue("ninety nine"));
         assertEquals("100 %", english.normalizeValue("a hundred percent"));
+        assertEquals("21.5 °C", english.normalizeValue("twenty one point five degrees celsius"));
+        assertEquals("350", english.normalizeValue("three hundred fifty"));
+        assertEquals("125", english.normalizeValue("one hundred and twenty-five"));
+        assertEquals("2700 kelvin", english.normalizeValue("twenty seven hundred kelvin"));
+        assertEquals("2700", english.normalizeValue("two thousand seven hundred"));
+        assertEquals("0.25", english.normalizeValue("point two five"));
+        // Words that do not spell one number are kept, so the value is rejected
+        assertEquals("twenty thirty", english.normalizeValue("twenty thirty"));
+        assertEquals("one two", english.normalizeValue("one two"));
+        assertEquals("twenty one point", english.normalizeValue("twenty one point"));
+        assertTrue(english.isNumberWord("Point"));
+        assertFalse(english.isNumberWord("a"));
     }
 
     @Test

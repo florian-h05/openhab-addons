@@ -347,10 +347,12 @@ final class ItemRanker {
 
     /**
      * Returns {@code true} if the item does not take ON or OFF but has an "Off" option, e.g. a thermostat. To be
-     * turned on, it needs an "On" option too. A fan mode of "Auto" or "On" is not switched on and off.
+     * turned on, it needs an "On" option too. A fan mode of "Auto" or "On" is not switched on and off. A status such as
+     * "Running State" with an "Off" option is not switched either.
      */
     private static boolean switchesThroughOption(Intent intent, Item item, Locale locale) {
-        if ((intent != Intent.TURN_ON && intent != Intent.TURN_OFF) || ItemCapabilities.supports(intent, item)) {
+        if ((intent != Intent.TURN_ON && intent != Intent.TURN_OFF) || ItemCapabilities.supports(intent, item)
+                || item.getTags().contains("Status") || item.getTags().contains("Measurement")) {
             return false;
         }
         Item effective = ItemSupport.effectiveItem(item);

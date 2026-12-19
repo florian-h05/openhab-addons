@@ -49,6 +49,7 @@ import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
+import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
 import org.openhab.core.types.StateOption;
 import org.openhab.core.voice.security.ItemPermissionResolver;
@@ -711,6 +712,10 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
         readingLamp.addTag("Lightbulb");
         readingLamp.addGroupName("SII_Study");
 
+        SwitchItem deskLamp = new SwitchItem("SII_Study_Desk_Lamp");
+        deskLamp.setLabel("Desk Lamp");
+        deskLamp.addGroupName("SII_Study");
+
         GroupItem shelfLights = new GroupItem("SII_Study_Shelf_Lights", new SwitchItem("SII_Study_Shelf_Lights_base"));
         shelfLights.setLabel("Shelf Lights");
         shelfLights.addTag("Light");
@@ -814,19 +819,19 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
         hallLight.addTag("Light");
 
         registerItems(new TestItemProvider().add(study).add(studyLights).add(deskLight).add(floorLamp).add(ceilingLight)
-                .add(readingLamp).add(shelfLights).add(shelfLight).add(wallSwitch).add(childLock).add(barLevel)
-                .add(lampTemperature).add(ceilingColorTemperature).add(barColorTemperature).add(temperature)
-                .add(heatSetpoint).add(coolSetpoint).add(floorSetpoint).add(calibration).add(colorTemperature)
-                .add(receiver).add(volume).add(slaveVolume).add(player).add(hallLight));
+                .add(readingLamp).add(deskLamp).add(shelfLights).add(shelfLight).add(wallSwitch).add(childLock)
+                .add(barLevel).add(lampTemperature).add(ceilingColorTemperature).add(barColorTemperature)
+                .add(temperature).add(heatSetpoint).add(coolSetpoint).add(floorSetpoint).add(calibration)
+                .add(colorTemperature).add(receiver).add(volume).add(slaveVolume).add(player).add(hallLight));
         SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, permissionResolver,
                 uniformEmbedder(), null, () -> Locale.ENGLISH);
         index.rebuildIndex();
 
         // The desk light is switched rather than its group. The shelf lights have no label, so their group is
-        // switched. Left out are color temperatures, the child lock of the wall light, and an item with "light" only
-        // in its name.
+        // switched. The desk lamp has no tag, but its label names a lamp. Left out are color temperatures, the child
+        // lock of the wall light, and an item with "light" only in its name.
         Set<String> lights = Set.of("SII_Study_Desk_Light", "SII_Study_Floor_Lamp", "SII_Study_Ceiling_Light",
-                "SII_Study_Reading_Lamp", "SII_Study_Shelf_Lights");
+                "SII_Study_Reading_Lamp", "SII_Study_Desk_Lamp", "SII_Study_Shelf_Lights");
         assertEquals(lights, names(index.findInLocation(Intent.TURN_ON, "light", Locale.ENGLISH, "SII_Study")));
         assertEquals(lights, names(index.findInLocation(Intent.TURN_ON, "licht", Locale.GERMAN, "SII_Study")));
         // Only dimmers can be made brighter. Only the ceiling light's label names a light. The floor lamp is another
@@ -891,11 +896,19 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
         power.addTag("Switch");
         power.addGroupName("SII_Office_Speaker");
 
+        // Not marked read-only
+        StringItem runningState = new StringItem("SII_Office_Thermostat_Running_State");
+        runningState.setLabel("Thermostat Running State");
+        runningState.addTag("Status");
+        runningState.addGroupName("SII_Office_Thermostat");
+
         StringItem repeat = new StringItem("SII_Office_Speaker_Repeat");
         repeat.setLabel("Repeat");
         repeat.addTag("Point");
         repeat.addGroupName("SII_Office_Speaker");
 
+        StateDescriptionFragment runningStates = StateDescriptionFragmentBuilder.create()
+                .withOptions(List.of(new StateOption("off", "Off"), new StateOption("heating", "Heating"))).build();
         registerItems(new TestItemProvider().add(office).add(thermostat).add(mode).add(fanMode).add(setpoint)
                 .add(ledBar).add(colorTemperature).add(speaker).add(power).add(repeat)
                 .withCommandDescription("SII_Office_Thermostat_Mode",
@@ -905,13 +918,19 @@ public class SemanticItemIndexOSGiTest extends AbstractGlinerHliOSGiTest {
                         CommandDescriptionBuilder.create().withCommandOption(new CommandOption("auto", "Auto"))
                                 .withCommandOption(new CommandOption("on", "On")).build())
                 .withStateDescription("SII_Office_Speaker_Repeat", StateDescriptionFragmentBuilder.create()
-                        .withOptions(List.of(new StateOption("off", "Off"), new StateOption("all", "All"))).build()));
+                        .withOptions(List.of(new StateOption("off", "Off"), new StateOption("all", "All"))).build())
+                .add(runningState).withStateDescription("SII_Office_Thermostat_Running_State", runningStates));
         SemanticItemIndex index = new SemanticItemIndex(itemRegistry, semanticTagRegistry, permissionResolver,
                 uniformEmbedder(), null, () -> Locale.ENGLISH);
         index.rebuildIndex();
 
         assertTopMatch(index, new ParsedUtterance(Intent.TURN_OFF, 0.9f, "thermostat", null, null, false),
                 "Turn the thermostat off", "SII_Office", "SII_Office_Thermostat_Mode");
+        // A status is not switched, even when it is named
+        assertTrue(index
+                .search(new ParsedUtterance(Intent.TURN_OFF, 0.9f, "thermostat running state", null, null, false),
+                        "Turn off the thermostat running state", Locale.ENGLISH, 5, "SII_Office")
+                .stream().noneMatch(match -> "SII_Office_Thermostat_Running_State".equals(match.item().getName())));
         // The mode has no "On" option. The fan mode has no "Off" option. "Thermostat" is not a color temperature.
         assertTrue(index.search(new ParsedUtterance(Intent.TURN_ON, 0.9f, "thermostat", null, null, false),
                 "Turn the thermostat on", Locale.ENGLISH, 5, "SII_Office").isEmpty());

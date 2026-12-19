@@ -211,6 +211,8 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 commandIn("gOffice", "Previous", "Office_Speaker_Playback", NextPreviousType.PREVIOUS), //
                 commandIn("gKitchen", "Louder", "Kitchen_Speaker_Volume", QuantityType.valueOf("26 %")), //
                 commandIn("gLivingRoom", "Quieter", "LivingRoom_Receiver_Volume", QuantityType.valueOf("24 %")), //
+                commandIn("gLivingRoom", "Volume up", "LivingRoom_Receiver_Volume", QuantityType.valueOf("26 %")), //
+                commandIn("gKitchen", "Turn it down", "Kitchen_Speaker_Volume", QuantityType.valueOf("24 %")), //
                 commandIn("gBedroom", "Make it warmer", "Bedroom_HVAC_TemperatureSet", QuantityType.valueOf("21.5 °C")), //
                 // Not the color temperature of the floor lamp
                 commandIn("gLivingRoom", "Warmer", "LivingRoom_HVAC_TemperatureSet", QuantityType.valueOf("22 °C")), //
@@ -425,7 +427,7 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Open"), //
                 reject("Set it to 50%"), //
                 rejectWithoutLocation("Make it brighter"), //
-                reject("Volume up"), //
+                rejectWithoutLocation("Volume up"), //
                 rejectWithoutLocation("Next song"), //
                 // Ambiguous targets
                 reject("Turn on the light in the office"), //

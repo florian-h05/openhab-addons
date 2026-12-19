@@ -88,15 +88,29 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void countsLampsAsLights() {
+        assertTrue(german.synonyms("licht", false).contains(List.of("lampe")));
+    }
+
+    @Test
+    void ignoresFillerWordsAtTheStartOfShortCommands() {
+        assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Also, nächster"));
+    }
+
+    @Test
     void recognizesShortCommandsOnlyAsTheWholeUtterance() {
         assertEquals(new ShortCommand(Intent.TURN_ON, "licht"), german.shortCommand("Licht an"));
         assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Nächster, bitte"));
         assertEquals(new ShortCommand(Intent.NEXT, null), german.shortCommand("Naechster"));
         assertEquals(new ShortCommand(Intent.DECREASE, "lautstärke"), german.shortCommand("Leiser"));
+        assertEquals(new ShortCommand(Intent.INCREASE, "lautstärke"), german.shortCommand("Lautstärke hoch"));
+        assertEquals(new ShortCommand(Intent.DECREASE, "lautstärke"), german.shortCommand("Mach leiser, bitte"));
         assertEquals(new ShortCommand(Intent.INCREASE, "licht"), german.shortCommand("Mach das Licht heller"));
         assertEquals(new ShortCommand(Intent.DECREASE, "licht"), german.shortCommand("Licht dimmen"));
         assertNull(german.shortCommand("Licht im Bad an"));
         assertNull(german.shortCommand("Licht 1 aus"));
+        // Questions never change anything
+        assertNull(german.shortCommand("Licht an?"));
 
         assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "30 %"), german.shortCommand("Licht 30 Prozent"));
         assertEquals(new ShortCommand(Intent.SET_VALUE, "licht", "35 %"),
@@ -130,8 +144,18 @@ class GermanLanguageSupportTest {
         assertEquals("21 °C", german.normalizeValue("einundzwanzig Grad Celsius"));
         assertEquals("30", german.normalizeValue("dreissig"));
         assertEquals("100 %", german.normalizeValue("einhundert Prozent"));
+        assertEquals("21.5 °C", german.normalizeValue("einundzwanzig komma fünf Grad Celsius"));
+        assertEquals("350", german.normalizeValue("dreihundertfünfzig"));
+        assertEquals("350", german.normalizeValue("drei hundert fünfzig"));
+        assertEquals("2700 Kelvin", german.normalizeValue("zweitausendsiebenhundert Kelvin"));
+        // Words that do not spell one number are kept, so the value is rejected
+        assertEquals("zwanzig dreißig", german.normalizeValue("zwanzig dreißig"));
+        assertEquals("21 komma", german.normalizeValue("einundzwanzig komma"));
+        assertTrue(german.isNumberWord("Komma"));
+        assertTrue(german.isNumberWord("dreihundert"));
         // "ein" alone is an article
         assertEquals("ein", german.normalizeValue("ein"));
+        assertFalse(german.isNumberWord("ein"));
     }
 
     @Test

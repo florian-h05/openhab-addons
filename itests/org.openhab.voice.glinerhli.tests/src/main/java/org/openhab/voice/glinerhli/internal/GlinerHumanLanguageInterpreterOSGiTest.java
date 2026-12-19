@@ -35,9 +35,12 @@ import org.openhab.core.items.events.ItemCommandEvent;
 import org.openhab.core.library.items.ColorItem;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.items.PlayerItem;
 import org.openhab.core.library.items.RollershutterItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
+import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
@@ -403,7 +406,29 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertFalse(e instanceof UnrecoverableInterpretationException);
         // "Light 2 off" names a single light
         assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Light 2 off", "IT_Den"));
+        // A question changes nothing
+        assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Lights on?", "IT_Den"));
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void switchesLampsWithTheLights() throws InterpretationException, ConversationException {
+        GroupItem attic = new GroupItem("IT_Attic");
+        attic.setLabel("Attic");
+        attic.addTag("Room");
+
+        SwitchItem floorLamp = new SwitchItem("IT_Attic_Floor_Lamp");
+        floorLamp.setLabel("Floor Lamp");
+        floorLamp.addGroupName("IT_Attic");
+        floorLamp.setState(OnOffType.ON);
+
+        registerItems(new TestItemProvider().add(attic).add(floorLamp));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        interpretIn(interpreter, "Lights off", "IT_Attic");
+        assertCommands(Map.of("IT_Attic_Floor_Lamp", OnOffType.OFF));
     }
 
     @Test
@@ -459,6 +484,41 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                 () -> interpretIn(interpreter, "Darker", "IT_Study"));
         assertFalse(e instanceof UnrecoverableInterpretationException);
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void changesTheBrightnessOfAColorLightOnce() throws InterpretationException, ConversationException {
+        GroupItem nook = new GroupItem("IT_Nook");
+        nook.setLabel("Nook");
+        nook.addTag("Room");
+
+        GroupItem bulb = new GroupItem("IT_Nook_Bulb");
+        bulb.setLabel("Bulb");
+        bulb.addTag("Lightbulb");
+        bulb.addGroupName("IT_Nook");
+
+        // Both points change the brightness of the bulb
+        ColorItem color = new ColorItem("IT_Nook_Bulb_Color");
+        color.setLabel("Color");
+        color.addTag("Control");
+        color.addTag("Light");
+        color.addGroupName("IT_Nook_Bulb");
+        color.setState(new HSBType("30,50,40"));
+
+        DimmerItem brightness = new DimmerItem("IT_Nook_Bulb_Brightness");
+        brightness.setLabel("Brightness");
+        brightness.addTag("Control");
+        brightness.addTag("Light");
+        brightness.addGroupName("IT_Nook_Bulb");
+        brightness.setState(new PercentType(40));
+
+        registerItems(new TestItemProvider().add(nook).add(bulb).add(color).add(brightness));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        interpretIn(interpreter, "Brighter", "IT_Nook");
+        assertCommands(Map.of("IT_Nook_Bulb_Brightness", IncreaseDecreaseType.INCREASE));
     }
 
     @Test
@@ -519,6 +579,39 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                 () -> interpretIn(interpreter, "Lights 120%", "IT_Lounge"));
         assertFalse(e instanceof UnrecoverableInterpretationException);
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void turnsTheVolumeUpAndDownInTheRoom() throws InterpretationException, ConversationException {
+        GroupItem den = new GroupItem("IT_Den");
+        den.setLabel("Den");
+        den.addTag("Room");
+
+        GroupItem speaker = new GroupItem("IT_Den_Speaker");
+        speaker.setLabel("Speaker");
+        speaker.addTag("Speaker");
+        speaker.addGroupName("IT_Den");
+
+        DimmerItem volume = new DimmerItem("IT_Den_Speaker_Volume");
+        volume.setLabel("Volume");
+        volume.addTag("SoundVolume");
+        volume.addGroupName("IT_Den_Speaker");
+        volume.setState(new PercentType(40));
+
+        DimmerItem otherVolume = new DimmerItem("IT_Hall_Speaker_Volume");
+        otherVolume.setLabel("Hall Speaker Volume");
+        otherVolume.addTag("SoundVolume");
+        otherVolume.setState(new PercentType(40));
+
+        registerItems(new TestItemProvider().add(den).add(speaker).add(volume).add(otherVolume));
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(null, 0.0f, null, null, null, false)), uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        interpretIn(interpreter, "So volume up.", "IT_Den");
+        assertCommands(Map.of("IT_Den_Speaker_Volume", IncreaseDecreaseType.INCREASE));
+        interpretIn(interpreter, "Turn it down", "IT_Den");
+        assertCommands(Map.of("IT_Den_Speaker_Volume", IncreaseDecreaseType.DECREASE));
     }
 
     @Test
@@ -586,6 +679,51 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertCommands(Map.of("IT_Garage_Door", UpDownType.DOWN));
 
         assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Lower the volume", "IT_Office"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void skipsTracksOnThePlayerInTheRoom() throws InterpretationException, ConversationException {
+        GroupItem studio = new GroupItem("IT_Studio");
+        studio.setLabel("Studio");
+        studio.addTag("Room");
+
+        PlayerItem player = new PlayerItem("IT_Studio_Player");
+        player.setLabel("Studio Player");
+        player.addTag("Control");
+        player.addGroupName("IT_Studio");
+
+        registerItems(new TestItemProvider().add(studio).add(player));
+        // Stage 1 finds the intent but no device
+        IntentExtractor extractor = new IntentExtractor() {
+            @Override
+            public ParsedUtterance parse(Locale locale, String text, float confidenceThreshold) {
+                return switch (text) {
+                    case "Skip this one" -> new ParsedUtterance(Intent.NEXT, 0.9f, null, null, null, false);
+                    case "Go back one" -> new ParsedUtterance(Intent.PREVIOUS, 0.9f, null, null, null, false);
+                    case "Play something nice" -> new ParsedUtterance(Intent.PLAY, 0.9f, null, null, null, false);
+                    default -> new ParsedUtterance(null, 0.0f, null, null, null, false);
+                };
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(extractor, uniformEmbedder(),
+                new GlinerHliConfiguration());
+
+        interpretIn(interpreter, "So next.", "IT_Studio");
+        assertCommands(Map.of("IT_Studio_Player", NextPreviousType.NEXT));
+        interpretIn(interpreter, "Skip this one", "IT_Studio");
+        assertCommands(Map.of("IT_Studio_Player", NextPreviousType.NEXT));
+        interpretIn(interpreter, "Go back one", "IT_Studio");
+        assertCommands(Map.of("IT_Studio_Player", NextPreviousType.PREVIOUS));
+
+        // "Play" with more words may name something to play
+        assertThrows(InterpretationException.class, () -> interpretIn(interpreter, "Play something nice", "IT_Studio"));
+        // Without a location nothing is skipped
+        assertThrows(InterpretationException.class, () -> interpreter.interpret(Locale.ENGLISH, "Skip this one"));
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
     }
 

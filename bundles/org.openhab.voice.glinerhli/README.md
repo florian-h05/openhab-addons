@@ -67,7 +67,7 @@ Some examples:
 | Ask about media          | "What song is playing in the kitchen?"        | "Wer ist der Interpret im Büro?"                   |
 
 Questions are answered with the current state of the Item, e.g. "Office Window is open", and never change anything.
-Numbers up to 100 can also be written out, e.g. "thirty percent", as speech-to-text services often do.
+Numbers can also be written out, e.g. "twenty one point five degrees" or "thirty percent", as speech-to-text services often do.
 
 ### When a Request Is Not Executed
 
@@ -80,7 +80,8 @@ A request is not executed when:
 - the named room or device does not exist, e.g. "Turn on the lights in the attic" when you have no attic;
 - several Items match equally well, e.g. "Turn off the heating" with heating in several rooms;
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
-- the value does not fit the Item, e.g. "150 %".
+- the value does not fit the Item, e.g. "150 %";
+- the value is not one number, e.g. "twenty one point" when speech-to-text stopped early.
 
 To lock or unlock doors, use another interpreter or a rule: words such as "lock" are deliberately not mapped to commands.
 
@@ -99,6 +100,7 @@ For example, "Turn off the heating" turns off the heating in that room.
 - Otherwise, if nothing in the room you are in matches the device you name, all Items are searched.
 - "Turn off all lights" applies to the whole home unless you name a room or say "here".
 - If several Items in the room match equally well, the request is declined.
+- Pausing or skipping media without naming a device, e.g. "Skip this one", applies to the players in the room you are in.
 
 #### Short Commands
 
@@ -137,6 +139,9 @@ In the room you are in, a few short commands apply to all matching Items of that
 - If no Item in the room matches, the command is declined.
 - Short commands only work as listed and only when the room you are in is known.
   "Light 2 off" is a normal request.
+- "Please" is ignored.
+  So are "so", "okay", "um" and "and" at the start, e.g. "So, next please".
+  In German, "bitte", "also", "äh" and "und" are ignored the same way.
 
 #### Opening and Closing
 

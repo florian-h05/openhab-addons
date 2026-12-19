@@ -92,6 +92,7 @@ import org.slf4j.LoggerFactory;
 public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter {
 
     private static final int SEARCH_TOP_K = 5;
+    private static final Set<Intent> ROOM_MEDIA_INTENTS = Set.of(Intent.PAUSE, Intent.NEXT, Intent.PREVIOUS);
 
     private enum LifecycleState {
         INITIALIZING,
@@ -412,6 +413,12 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             }
             float similarityThreshold = (float) currentConfig.similarityThreshold;
             if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
+                Retrieval inRoom = speakerLocation != null
+                        ? retrieveMediaInLocation(locale, text, parsed, speakerLocation, engines)
+                        : null;
+                if (inRoom != null) {
+                    return inRoom;
+                }
                 throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
                         "I could not find a matching device or sensor."));
             }
@@ -445,6 +452,25 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         }
         return new Retrieval(new ParsedUtterance(intent, 1.0f, shortCommand.device(), null, shortCommand.value(), true),
                 items);
+    }
+
+    /**
+     * Sends pause, next or previous to the players in the speaker's location when the utterance names no device or
+     * location, e.g. "Skip this one". Play is left out. With more words it may name something to play.
+     */
+    private @Nullable Retrieval retrieveMediaInLocation(Locale locale, String text, ParsedUtterance parsed,
+            String location, EngineBundle engines) {
+        Intent intent = parsed.intent();
+        if (intent == null || !ROOM_MEDIA_INTENTS.contains(intent) || parsed.device() != null
+                || parsed.location() != null) {
+            return null;
+        }
+        List<Item> items = engines.itemIndex().findInLocation(intent, null, locale, location);
+        if (logger.isDebugEnabled()) {
+            logger.debug("Media command '{}' in {}: {}", text, location, items.stream().map(Item::getName).toList());
+        }
+        return items.isEmpty() ? null
+                : new Retrieval(new ParsedUtterance(intent, parsed.intentScore(), null, null, null, true), items);
     }
 
     /**

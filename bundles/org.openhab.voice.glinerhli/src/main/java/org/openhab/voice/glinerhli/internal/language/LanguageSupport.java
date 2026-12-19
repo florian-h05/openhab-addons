@@ -88,10 +88,15 @@ public interface LanguageSupport {
     Intent resolveFallbackIntent(@Nullable String actionPhrase, @Nullable String commandValue, String utterance);
 
     /**
-     * Normalizes localized decimal separators, spelled-out numbers up to 100 and spoken unit words into a form
-     * parseable by openHAB types.
+     * Normalizes localized decimal separators, spelled-out numbers and spoken unit words into a form parseable by
+     * openHAB types. Number words that do not spell one number are kept, e.g. "twenty thirty".
      */
     String normalizeValue(String rawValue);
+
+    /**
+     * Returns {@code true} if the word is part of a spelled-out number, e.g. "five", "hundred" or "point".
+     */
+    boolean isNumberWord(String word);
 
     /**
      * Parses a localized color name into an {@link HSBType}, or returns {@code null} if unknown.

@@ -18,10 +18,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.voice.glinerhli.internal.Intent;
@@ -94,14 +95,19 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             "neun");
     private static final Map<String, Integer> TENS = Map.of("zwanzig", 20, "dreißig", 30, "dreissig", 30, "vierzig", 40,
             "fünfzig", 50, "sechzig", 60, "siebzig", 70, "achtzig", 80, "neunzig", 90);
-    // E.g. "fünfunddreißig" for 35
-    private static final Pattern SPELLED_NUMBER = Pattern
-            .compile("(?iu)\\b(?:ein)?(hundert)\\b|\\b(?:(" + String.join("|", UNITS) + ")und)?("
-                    + String.join("|", TENS.keySet()) + ")\\b|\\b(" + String.join("|", SMALL_NUMBERS) + ")\\b");
+    private static final String NUMBER_PARTS = "(?:" + String.join("|", SMALL_NUMBERS) + "|"
+            + String.join("|", TENS.keySet()) + "|ein|und|hundert|tausend)+";
+    // E.g. "dreihundertfünfzig", "drei hundert fünfzig" or "einundzwanzig komma fünf". Not "\b", which ends a word
+    // at "ß".
+    private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?<!\\p{L})" + NUMBER_PARTS + "(?:\\s+"
+            + NUMBER_PARTS + ")*(?:\\s+komma(?:\\s+" + NUMBER_PARTS + ")+)?(?!\\p{L})");
 
     @Override
     public String normalizeValue(String rawValue) {
-        String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(GermanLanguageSupport::toDigits);
+        String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(number -> {
+            String digits = toDigits(number.group());
+            return Matcher.quoteReplacement(digits != null ? digits : number.group());
+        });
         normalized = DECIMAL_COMMA_PATTERN.matcher(normalized).replaceAll(".");
         normalized = normalized.replaceAll("(?iu)\\bprozent\\b", "%");
         normalized = normalized.replaceAll("(?iu)\\bgrad\\s+celsius\\b", "°C");
@@ -111,17 +117,83 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
         return normalized.replaceAll("\\s+", " ").trim();
     }
 
-    private static String toDigits(MatchResult number) {
-        if (number.group(1) != null) {
-            return "100";
+    /**
+     * Returns the number the words spell, e.g. "21.5" for "einundzwanzig komma fünf", or {@code null} if they do not
+     * spell one number, e.g. "zwanzig dreißig".
+     */
+    private static @Nullable String toDigits(String words) {
+        String[] parts = words.toLowerCase(Locale.ROOT).split("\\s+komma\\s+");
+        // Speech recognition may split a number into words, e.g. "drei hundert"
+        int whole = compoundValue(parts[0].replaceAll("\\s+", ""));
+        if (whole < 0) {
+            return null;
         }
-        String tens = number.group(3);
+        StringBuilder digits = new StringBuilder().append(whole);
+        if (parts.length > 1) {
+            digits.append('.');
+            for (String token : parts[1].split("\\s+")) {
+                int digit = SMALL_NUMBERS.indexOf(token);
+                if (digit < 0 || digit > 9) {
+                    return null;
+                }
+                digits.append(digit);
+            }
+        }
+        return digits.toString();
+    }
+
+    /**
+     * Returns the value of a number word such as "dreihundertfünfzig", or -1 if it is none.
+     */
+    private static int compoundValue(String word) {
+        int thousand = word.indexOf("tausend");
+        if (thousand < 0) {
+            return belowThousand(word);
+        }
+        String multiplier = word.substring(0, thousand);
+        String rest = word.substring(thousand + "tausend".length());
+        int thousands = multiplier.isEmpty() || "ein".equals(multiplier) ? 1 : belowThousand(multiplier);
+        int remainder = rest.isEmpty() ? 0 : belowThousand(rest);
+        return thousands > 0 && remainder >= 0 ? thousands * 1000 + remainder : -1;
+    }
+
+    private static int belowThousand(String word) {
+        int hundred = word.indexOf("hundert");
+        if (hundred < 0) {
+            return belowHundred(word);
+        }
+        String multiplier = word.substring(0, hundred);
+        String rest = word.substring(hundred + "hundert".length());
+        int hundreds = multiplier.isEmpty() ? 1 : UNITS.indexOf(multiplier) + 1;
+        int remainder = rest.isEmpty() ? 0 : belowHundred(rest);
+        return hundreds > 0 && remainder >= 0 ? hundreds * 100 + remainder : -1;
+    }
+
+    // E.g. "fünfunddreißig" for 35
+    private static int belowHundred(String word) {
+        int small = SMALL_NUMBERS.indexOf(word);
+        if (small >= 0) {
+            return small;
+        }
+        Integer tens = TENS.get(word);
         if (tens != null) {
-            String unit = number.group(2);
-            return String.valueOf(TENS.get(tens.toLowerCase(Locale.ROOT))
-                    + (unit != null ? UNITS.indexOf(unit.toLowerCase(Locale.ROOT)) + 1 : 0));
+            return tens;
         }
-        return String.valueOf(SMALL_NUMBERS.indexOf(number.group(4).toLowerCase(Locale.ROOT)));
+        int and = word.indexOf("und");
+        if (and > 0) {
+            int unit = UNITS.indexOf(word.substring(0, and)) + 1;
+            tens = TENS.get(word.substring(and + "und".length()));
+            if (unit > 0 && tens != null) {
+                return tens + unit;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    public boolean isNumberWord(String word) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        return compoundValue(lower) >= 0 || "komma".equals(lower);
     }
 
     private static final Map<String, Set<String>> SEMANTIC_SYNONYMS = Map.ofEntries( //
@@ -150,7 +222,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("obergeschoss", Set.of("first floor")), //
             Map.entry("dachgeschoss", Set.of("second floor", "attic")), //
             // Devices and properties
-            Map.entry("licht", Set.of("light", "lightbulb", "downlight")), //
+            Map.entry("licht", Set.of("light", "lightbulb", "downlight", "lampe", "lamp")), //
             Map.entry("lichter", Set.of("light", "lights")), //
             Map.entry("lampe", Set.of("light", "lightbulb", "lamp")), //
             Map.entry("lampen", Set.of("light", "lights", "lamp")), //
@@ -276,6 +348,12 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("zurueck", new ShortCommand(Intent.PREVIOUS, null)), //
             Map.entry("lauter", new ShortCommand(Intent.INCREASE, "lautstärke")), //
             Map.entry("leiser", new ShortCommand(Intent.DECREASE, "lautstärke")), //
+            Map.entry("mach lauter", new ShortCommand(Intent.INCREASE, "lautstärke")), //
+            Map.entry("mach leiser", new ShortCommand(Intent.DECREASE, "lautstärke")), //
+            Map.entry("lautstärke hoch", new ShortCommand(Intent.INCREASE, "lautstärke")), //
+            Map.entry("lautstaerke hoch", new ShortCommand(Intent.INCREASE, "lautstärke")), //
+            Map.entry("lautstärke runter", new ShortCommand(Intent.DECREASE, "lautstärke")), //
+            Map.entry("lautstaerke runter", new ShortCommand(Intent.DECREASE, "lautstärke")), //
             Map.entry("wärmer", new ShortCommand(Intent.INCREASE, "temperatur")), //
             Map.entry("waermer", new ShortCommand(Intent.INCREASE, "temperatur")), //
             Map.entry("mach es wärmer", new ShortCommand(Intent.INCREASE, "temperatur")), //
@@ -304,6 +382,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("stelle die lautstärke auf", new ShortCommand(Intent.SET_VALUE, "lautstärke")));
 
     private static final Set<String> POLITE_WORDS = Set.of("bitte");
+    private static final Set<String> FILLER_WORDS = Set.of("also", "so", "ok", "okay", "äh", "ähm", "und");
 
     private static final String OPEN_CLOSE_DEVICE = "(?:(?:der|die|das|den) )?(?<device>\\p{L}{2,}(?: \\p{L}{2,})*)";
     private static final List<Pattern> OPEN_CLOSE_COMMANDS = List.of( //
@@ -340,6 +419,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     protected Set<String> politeWords() {
         return POLITE_WORDS;
+    }
+
+    @Override
+    protected Set<String> fillerWords() {
+        return FILLER_WORDS;
     }
 
     @Override

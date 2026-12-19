@@ -158,6 +158,14 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     /**
+     * Optional lowercase words such as "so" or "okay" that are ignored at the start of short commands. Speech
+     * recognition often adds them.
+     */
+    protected Set<String> fillerWords() {
+        return Set.of();
+    }
+
+    /**
      * Optional open and close command patterns, e.g. "close the blinds", with the groups "device" and "open" or
      * "close".
      */
@@ -293,6 +301,10 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
 
     @Override
     public @Nullable ShortCommand shortCommand(String utterance) {
+        // "Lights on?" asks whether they are on
+        if (isQuestion(utterance)) {
+            return null;
+        }
         String words = shortCommandWords(utterance);
         ShortCommand command = shortCommands().get(words);
         if (command != null) {
@@ -328,11 +340,13 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     /**
-     * Returns the lowercase words without polite words. Digits are kept: "Light 2 off" is not "light off".
+     * Returns the lowercase words without polite words and leading filler words. Digits are kept: "Light 2 off" is
+     * not "light off".
      */
     private String shortCommandWords(String utterance) {
         return Arrays.stream(utterance.toLowerCase(locale).split("[^\\p{L}\\p{Nd}%]+"))
-                .filter(word -> !word.isEmpty() && !politeWords().contains(word)).collect(Collectors.joining(" "));
+                .filter(word -> !word.isEmpty() && !politeWords().contains(word)).dropWhile(fillerWords()::contains)
+                .collect(Collectors.joining(" "));
     }
 
     private void addSynonyms(String word, Map<String, Set<String>> synonyms, Set<List<String>> target) {
