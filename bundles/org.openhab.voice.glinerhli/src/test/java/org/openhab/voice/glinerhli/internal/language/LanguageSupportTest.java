@@ -103,6 +103,9 @@ class LanguageSupportTest {
         assertEquals(Set.of(List.of("laundry", "room")), german.synonyms("waschküche", false));
         // Short keys such as "bad" (bathroom) must not match as compound parts
         assertFalse(german.synonyms("sonnenbad", false).contains(List.of("bathroom")));
+        // Linking elements are language-specific: English only joins compound parts directly
+        assertTrue(english.synonyms("bulblamp", false).containsAll(english.synonyms("bulb", false)));
+        assertEquals(english.synonyms("lamp", false), english.synonyms("bulbslamp", false));
     }
 
     @Test

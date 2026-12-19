@@ -41,11 +41,10 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     /** Intents resolved from action keywords, in {@link Intent} ordinal (i.e. fallback priority) order. */
     private static final Set<Intent> ACTION_INTENTS = EnumSet
             .complementOf(EnumSet.of(Intent.QUERY_STATE, Intent.SET_VALUE));
-    private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile(".*\\d+.*");
+    // Linear time RegExes
+    private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile("\\d");
     private static final Pattern PREPOSITION_TARGET_TAIL = Pattern.compile("^([^?!.,;:]+?)[?!.,;:]*$");
     private static final int MIN_COMPOUND_PART_LENGTH = 4;
-    /** Linking elements ("Fugenlaute") joining German compound parts, e.g. "Küche" + "n" + "fenster". */
-    private static final List<String> LINKING_ELEMENTS = List.of("", "s", "n", "en", "es");
 
     private final Locale locale;
     private final Map<Intent, Pattern> intentKeywords;
@@ -124,6 +123,14 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
      */
     protected abstract Set<String> speakerRoomPhrases();
 
+    /**
+     * Linking elements that may join the parts of compound nouns, tried in order when resolving the qualifier of a
+     * compound. Defaults to direct concatenation only.
+     */
+    protected List<String> compoundLinkingElements() {
+        return List.of("");
+    }
+
     @Override
     public boolean isAllQuantifier(@Nullable String quantifier) {
         return quantifier != null && allScopeKeywords.matcher(quantifier.trim()).find();
@@ -192,7 +199,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         String fullText = utterance.trim();
         String primary = actionPhrase != null && !actionPhrase.isBlank() ? actionPhrase.trim() : fullText;
         boolean hasValue = commandValue != null && !commandValue.isBlank();
-        boolean hasNumericValue = commandValue != null && NUMERIC_VALUE_PATTERN.matcher(commandValue).matches();
+        boolean hasNumericValue = commandValue != null && NUMERIC_VALUE_PATTERN.matcher(commandValue).find();
 
         if (matches(Intent.QUERY_STATE, primary) || matches(Intent.QUERY_STATE, fullText)) {
             return Intent.QUERY_STATE;
@@ -250,7 +257,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         return Set.copyOf(expanded);
     }
 
-    private static void addSynonyms(String word, Map<String, Set<String>> synonyms, Set<List<String>> target) {
+    private void addSynonyms(String word, Map<String, Set<String>> synonyms, Set<List<String>> target) {
         Set<String> direct = synonyms.get(word);
         if (direct != null) {
             direct.forEach(phrase -> target.add(List.of(phrase.split(" "))));
@@ -263,7 +270,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             if (key.length() >= MIN_COMPOUND_PART_LENGTH && word.length() > key.length() && word.endsWith(key)) {
                 phrases.forEach(phrase -> target.add(List.of(phrase.split(" "))));
                 String prefix = word.substring(0, word.length() - key.length());
-                for (String linkingElement : LINKING_ELEMENTS) {
+                for (String linkingElement : compoundLinkingElements()) {
                     Set<String> prefixPhrases = prefix.length() - linkingElement.length() >= MIN_COMPOUND_PART_LENGTH
                             && prefix.endsWith(linkingElement)
                                     ? synonyms.get(prefix.substring(0, prefix.length() - linkingElement.length()))

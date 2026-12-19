@@ -189,7 +189,7 @@ public class ModelManager {
      */
     static List<String> resolveGlinerOnnxRelPaths(Path glinerConfigPath, String variant, boolean dualHead)
             throws IOException {
-        Gliner2Config.OnnxFiles onnxFiles = Gliner2Config.read(glinerConfigPath).variant(variant, glinerConfigPath);
+        Gliner2Config.OnnxFiles onnxFiles = Gliner2Config.read(glinerConfigPath).variant(variant);
         List<String> files = new ArrayList<>();
         files.add(normalizeRelativePath(Objects.requireNonNullElse(onnxFiles.encoder(), "")));
         files.add(normalizeRelativePath(Objects.requireNonNullElse(onnxFiles.boundary(), "")));

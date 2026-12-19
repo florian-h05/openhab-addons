@@ -64,8 +64,8 @@ public class GlinerIntentExtractor implements IntentExtractor {
     private static final String ATTENTION_MASK = "attention_mask";
     private static final String TOKEN_TYPE_IDS = "token_type_ids";
 
+    // Linear-time RegExes
     private static final Pattern WORD_PATTERN = Pattern.compile("\\S+");
-    private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[?!.,;:]+$");
     private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile(
             "(-?\\d+(?:[.,]\\d+)?(?:\\s*(?:%|°\\s*[CF]|[CcFf]|prozent|percent|grad))?)", Pattern.CASE_INSENSITIVE);
 
@@ -146,7 +146,7 @@ public class GlinerIntentExtractor implements IntentExtractor {
         Gliner2Config config = Gliner2Config.read(configPath);
         this.specialTokens = parseSpecialTokens(config);
 
-        Gliner2Config.OnnxFiles onnxFiles = config.variant(variant, configPath);
+        Gliner2Config.OnnxFiles onnxFiles = config.variant(variant);
         Path encoderPath = resolveSafeModelPath(modelDir, onnxFiles.encoder());
         Path boundaryPath = resolveSafeModelPath(modelDir, onnxFiles.boundary());
         Path classifierPath = dualHeadMode ? resolveSafeModelPath(modelDir, onnxFiles.classifier()) : null;
@@ -295,6 +295,19 @@ public class GlinerIntentExtractor implements IntentExtractor {
         return new ParsedUtterance(intent, intentScore, device, location, value, isAllScope);
     }
 
+    /**
+     * Strips trailing punctuation in linear time.
+     * @param s
+     * @return
+     */
+    private static String stripTrailingPunctuation(String s) {
+        int end = s.length();
+        while (end > 0 && "?!.,;:".indexOf(s.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        return s.substring(0, end);
+    }
+
     private Map<EntityType, String> extractEntities(String originalText, List<WordSpan> words, EncodedPrompt prompt,
             EncoderOutputs encoded, int schemaIndex) throws OrtException {
         EntityType[] entityTypes = EntityType.values();
@@ -334,10 +347,10 @@ public class GlinerIntentExtractor implements IntentExtractor {
                             candidateIndices[0][l], candidateValid[0][l], nWords, NER_THRESHOLD);
                     if (!kept.isEmpty()) {
                         CandidateSpan best = kept.getFirst();
-                        String spanText = TRAILING_PUNCTUATION
-                                .matcher(originalText.substring(words.get(best.startWord()).startChar(),
-                                        words.get(best.endWord() - 1).endChar()).trim())
-                                .replaceAll("").trim();
+                        String rawSpan = originalText.substring(
+                                words.get(best.startWord()).startChar(),
+                                words.get(best.endWord() - 1).endChar()).trim();
+                        String spanText = stripTrailingPunctuation(rawSpan).trim();
                         if (!spanText.isEmpty()) {
                             extracted.put(entityTypes[l], spanText);
                         }
@@ -623,7 +636,7 @@ public class GlinerIntentExtractor implements IntentExtractor {
 
     private static boolean containsAllQuantifier(Locale locale, List<WordSpan> words) {
         for (WordSpan word : words) {
-            String clean = TRAILING_PUNCTUATION.matcher(word.lowerText()).replaceAll("");
+            String clean = stripTrailingPunctuation(word.lowerText());
             if (LanguageRegistry.forLocale(locale).isAllQuantifier(clean)) {
                 return true;
             }

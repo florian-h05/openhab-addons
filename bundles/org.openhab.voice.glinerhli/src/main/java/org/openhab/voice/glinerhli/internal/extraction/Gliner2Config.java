@@ -65,14 +65,13 @@ public record Gliner2Config(@SerializedName("special_tokens") @Nullable Map<Stri
      * Returns the ONNX files of the given precision variant.
      *
      * @param variant the variant key, e.g. {@code fp32}
-     * @param configPath path of the configuration file, for the error message
      * @throws IOException if the variant is missing
      */
-    public OnnxFiles variant(String variant, Path configPath) throws IOException {
+    public OnnxFiles variant(String variant) throws IOException {
         Map<String, OnnxFiles> files = onnxFiles;
         OnnxFiles variantFiles = files != null ? files.get(variant) : null;
         if (variantFiles == null) {
-            throw new IOException("Variant '" + variant + "' not found in " + configPath);
+            throw new IOException("Variant '" + variant + "' not found in config JSON");
         }
         return variantFiles;
     }

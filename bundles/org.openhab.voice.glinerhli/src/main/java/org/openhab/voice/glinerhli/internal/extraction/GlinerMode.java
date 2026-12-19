@@ -22,11 +22,11 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public enum GlinerMode {
     /**
-     * <a href="https://github.com/fastino-ai/GLiNER2">GLiNER2</a> model with both NER and classifier heads loaded.
+     * <a href="https://github.com/fastino-ai/GLiNER2">GLiNER 2</a> model with both NER and classifier heads loaded.
      */
     GLINER2_DUAL_HEAD,
     /**
-     * <a href="https://github.com/urchade/GLiNER">GLiNER1</a> model with only NER head loaded.
+     * <a href="https://github.com/urchade/GLiNER">GLiNER 1</a> model with only NER head loaded.
      */
     GLINER_NER_ONLY
 }

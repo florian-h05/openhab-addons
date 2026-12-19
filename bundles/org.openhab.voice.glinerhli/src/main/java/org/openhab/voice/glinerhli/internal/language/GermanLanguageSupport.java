@@ -14,6 +14,7 @@ package org.openhab.voice.glinerhli.internal.language;
 
 import static java.util.Map.entry;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,9 @@ import org.openhab.voice.glinerhli.internal.Intent;
 public final class GermanLanguageSupport extends AbstractPatternLanguageSupport {
 
     private static final Pattern DECIMAL_COMMA_PATTERN = Pattern.compile("(?<=\\d),(?=\\d)");
+
+    /** Linking elements ("Fugenlaute") joining compound parts, e.g. "Küche" + "n" + "fenster". */
+    private static final List<String> COMPOUND_LINKING_ELEMENTS = List.of("", "s", "n", "en", "es");
 
     private static final Map<String, HSBType> COLORS = Map.ofEntries( //
             Map.entry("rot", HSBType.RED), //
@@ -237,5 +241,10 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     protected Set<String> speakerRoomPhrases() {
         return SPEAKER_ROOM_PHRASES;
+    }
+
+    @Override
+    protected List<String> compoundLinkingElements() {
+        return COMPOUND_LINKING_ELEMENTS;
     }
 }
