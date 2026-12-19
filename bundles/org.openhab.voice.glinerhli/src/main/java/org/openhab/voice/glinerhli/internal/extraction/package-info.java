@@ -18,6 +18,9 @@
  * {@link org.openhab.voice.glinerhli.internal.Intent}. When running in NER-only mode or when classifier confidence is
  * below the configured threshold, deterministic keyword and stem rules resolve the intent from the extracted slots and
  * utterance, producing a {@link org.openhab.voice.glinerhli.internal.ParsedUtterance}.
+ * <p>
+ * {@link GlinerPromptBuilder} tokenizes the utterance into the GLiNER 2 prompt, {@link GlinerOnnxModel} runs the ONNX
+ * sessions and decodes their outputs, and {@link UtteranceResolver} applies the deterministic rules.
  *
  * @author Florian Hotze - Initial contribution
  */
