@@ -12,6 +12,9 @@
  */
 package org.openhab.voice.glinerhli.internal.model;
 
+import static org.openhab.voice.glinerhli.internal.model.ModelPaths.normalizeRelativePath;
+import static org.openhab.voice.glinerhli.internal.model.ModelPaths.resolveSafeChild;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -40,7 +43,6 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.core.OpenHAB;
 import org.openhab.voice.glinerhli.internal.GlinerHliConfiguration;
 import org.openhab.voice.glinerhli.internal.GlinerHliConstants;
-import org.openhab.voice.glinerhli.internal.extraction.Gliner2Config;
 import org.openhab.voice.glinerhli.internal.extraction.GlinerMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -243,13 +245,13 @@ public class ModelManager {
      * and {@code autoDownload} is enabled.
      *
      * @param repoId Hugging Face repository identifier ({@code owner/name})
-     * @param relPath repository-relative path of the artifact
+     * @param repoRelPath repository-relative path of the artifact
      * @param targetPath destination path on the local filesystem
      * @param autoDownload whether missing files may be downloaded automatically
      * @throws IOException if the file is missing with {@code autoDownload} disabled, or if the download fails
      * @throws InterruptedException if interrupted while downloading
      */
-    private void ensureFilePresent(String repoId, String relPath, Path targetPath, boolean autoDownload)
+    private void ensureFilePresent(String repoId, String repoRelPath, Path targetPath, boolean autoDownload)
             throws IOException, InterruptedException {
         if (Files.isRegularFile(targetPath) && Files.size(targetPath) > 0) {
             return;
@@ -257,7 +259,7 @@ public class ModelManager {
         if (!autoDownload) {
             throw new IOException("Required model file is missing and autoDownloadModels is disabled: " + targetPath);
         }
-        downloadAtomically(repoId, relPath, targetPath);
+        downloadAtomically(repoId, repoRelPath, targetPath);
     }
 
     /**
@@ -265,15 +267,15 @@ public class ModelManager {
      * {@code targetPath} upon completion.
      *
      * @param repoId Hugging Face repository identifier ({@code owner/name})
-     * @param relPath repository-relative path of the artifact
+     * @param repoRelPath repository-relative path of the artifact
      * @param targetPath destination path on the local filesystem
      * @throws IOException if the HTTP request fails, returns a non-2xx status, yields an empty file, or fails to move
      * @throws InterruptedException if the thread is interrupted before or during the download
      */
-    private void downloadAtomically(String repoId, String relPath, Path targetPath)
+    private void downloadAtomically(String repoId, String repoRelPath, Path targetPath)
             throws IOException, InterruptedException {
         if (Thread.currentThread().isInterrupted()) {
-            throw new InterruptedException("Model download interrupted before starting " + relPath);
+            throw new InterruptedException("Model download interrupted before starting " + repoRelPath);
         }
 
         Path parent = targetPath.toAbsolutePath().getParent();
@@ -282,7 +284,7 @@ public class ModelManager {
         }
         Files.createDirectories(parent);
 
-        URI uri = buildResolveUri(repoId, relPath);
+        URI uri = buildResolveUri(repoId, repoRelPath);
         logger.info("Downloading model artifact {} -> {}", uri, targetPath);
 
         // Unlike a total timeout, the idle timeout aborts stalled transfers without limiting large downloads
@@ -305,7 +307,7 @@ public class ModelManager {
                 throw new IOException("Downloaded empty file from " + uri);
             }
             moveAtomically(tmpFile, targetPath);
-            logger.debug("Finished downloading {} ({} bytes)", targetPath.getFileName(), Files.size(targetPath));
+            logger.info("Finished downloading {} ({} bytes)", targetPath.getFileName(), Files.size(targetPath));
         } catch (TimeoutException e) {
             request.abort(e);
             throw new IOException("Timed out waiting for a response from " + uri, e);
@@ -324,12 +326,12 @@ public class ModelManager {
      * Sends an HTTP {@code HEAD} request to check whether an artifact exists in the specified Hugging Face repository.
      *
      * @param repoId Hugging Face repository identifier ({@code owner/name})
-     * @param relPath repository-relative path of the artifact
+     * @param repoRelPath repository-relative path of the artifact
      * @return {@code true} if the server responds with a 2xx status code; {@code false} otherwise or on I/O error
      * @throws InterruptedException if interrupted while awaiting the response
      */
-    private boolean remoteFileExists(String repoId, String relPath) throws InterruptedException {
-        URI uri = buildResolveUri(repoId, relPath);
+    private boolean remoteFileExists(String repoId, String repoRelPath) throws InterruptedException {
+        URI uri = buildResolveUri(repoId, repoRelPath);
         try {
             ContentResponse response = httpClient.newRequest(uri).method(HttpMethod.HEAD).followRedirects(true)
                     .timeout(HEAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).send();
@@ -345,10 +347,10 @@ public class ModelManager {
      * whether the specified ONNX model relies on an external {@code _data} companion file.
      *
      * @param configJsonPath path to the local {@code config.json} file
-     * @param normalizedModelRelPath normalized repository-relative path of the ONNX model
+     * @param normalizedRepoRelPath normalized repository-relative path of the ONNX model
      * @return {@code true} if external data format is explicitly declared for the model; {@code false} otherwise
      */
-    static boolean declaresExternalData(Path configJsonPath, String normalizedModelRelPath) {
+    static boolean declaresExternalData(Path configJsonPath, String normalizedRepoRelPath) {
         if (!Files.isRegularFile(configJsonPath)) {
             return false;
         }
@@ -358,9 +360,9 @@ public class ModelManager {
             TransformersJsModelConfigDTO.TransformersJsConfig jsConfig = config != null ? config.transformersJsConfig
                     : null;
             if (jsConfig != null && jsConfig.useExternalDataFormat instanceof JsonObject externalMap) {
-                String fileName = Path.of(normalizedModelRelPath).getFileName().toString();
+                String fileName = Path.of(normalizedRepoRelPath).getFileName().toString();
                 JsonElement byName = externalMap.get(fileName);
-                JsonElement entry = byName != null ? byName : externalMap.get(normalizedModelRelPath);
+                JsonElement entry = byName != null ? byName : externalMap.get(normalizedRepoRelPath);
                 if (entry instanceof JsonPrimitive value) {
                     return (value.isBoolean() && value.getAsBoolean()) || (value.isNumber() && value.getAsInt() > 0);
                 }
@@ -375,11 +377,11 @@ public class ModelManager {
      * Builds the Hugging Face {@code resolve/main} download {@link URI} for a repository artifact.
      *
      * @param repoId Hugging Face repository identifier ({@code owner/name})
-     * @param relPath normalized repository-relative file path
+     * @param repoRelPath normalized repository-relative file path
      * @return resolved artifact {@link URI}
      */
-    private URI buildResolveUri(String repoId, String relPath) {
-        return URI.create(baseUrl + repoId.trim() + "/resolve/main/" + relPath);
+    private URI buildResolveUri(String repoId, String repoRelPath) {
+        return URI.create(baseUrl + repoId.trim() + "/resolve/main/" + repoRelPath);
     }
 
     /**
@@ -400,23 +402,6 @@ public class ModelManager {
             throw new IOException("Invalid glinerVariant: " + config.glinerVariant);
         }
         normalizeRelativePath(config.embeddingModelRelPath);
-    }
-
-    static String normalizeRelativePath(String rawPath) throws IOException {
-        String trimmed = rawPath.trim().replace('\\', '/');
-        if (trimmed.isEmpty() || trimmed.startsWith("/") || trimmed.contains("..")) {
-            throw new IOException("Invalid relative model path: " + rawPath);
-        }
-        return trimmed;
-    }
-
-    private static Path resolveSafeChild(Path baseDir, String relativePath) throws IOException {
-        Path normalizedBase = baseDir.toAbsolutePath().normalize();
-        Path resolved = normalizedBase.resolve(relativePath).normalize();
-        if (!resolved.startsWith(normalizedBase)) {
-            throw new IOException("Resolved path escapes model directory: " + relativePath);
-        }
-        return resolved;
     }
 
     private static void moveAtomically(Path source, Path target) throws IOException {

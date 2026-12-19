@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.glinerhli.internal.extraction;
+package org.openhab.voice.glinerhli.internal.model;
 
 import java.io.IOException;
 import java.io.Reader;
