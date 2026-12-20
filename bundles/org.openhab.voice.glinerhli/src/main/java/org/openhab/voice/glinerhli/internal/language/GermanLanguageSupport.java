@@ -403,7 +403,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
 
     private static final String OPEN_CLOSE_DEVICE = "(?:(?:der|die|das|den) )?(?<device>\\p{L}{2,}(?: \\p{L}{2,})*)";
     private static final List<Pattern> OPEN_CLOSE_COMMANDS = List.of( //
-            // "Schließ das Garagentor auf" unlocks it
+            // Not "Schließ das Garagentor auf", which unlocks it, nor "abschließen" (lock) or "anschließen" (connect)
             Pattern.compile("(?:(?<open>öffne|öffnet|öffnen|oeffne|oeffnet|oeffnen)"
                     + "|(?<close>schließe|schließ|schließt|schließen|schliesse|schliess|schliesst|schliessen)) "
                     + OPEN_CLOSE_DEVICE + "(?<! auf| ab| an)"), //
