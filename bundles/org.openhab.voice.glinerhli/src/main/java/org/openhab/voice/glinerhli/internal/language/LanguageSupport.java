@@ -94,7 +94,8 @@ public interface LanguageSupport {
     String normalizeValue(String rawValue);
 
     /**
-     * Returns {@code true} if the word is part of a spelled-out number, e.g. "five", "hundred" or "point".
+     * Returns {@code true} if the word is part of a spelled-out number, e.g. "five", "hundred" or "point", or a
+     * fraction such as "half", which is not converted to digits.
      */
     boolean isNumberWord(String word);
 

@@ -97,6 +97,9 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             "neun");
     private static final Map<String, Integer> TENS = Map.of("zwanzig", 20, "dreißig", 30, "dreissig", 30, "vierzig", 40,
             "fünfzig", 50, "sechzig", 60, "siebzig", 70, "achtzig", 80, "neunzig", 90);
+    // Not converted, e.g. "zwanzig einhalb". A value with them is rejected rather than cut to "20".
+    private static final Set<String> FRACTIONS = Set.of("halb", "halbe", "einhalb", "anderthalb", "viertel",
+            "dreiviertel");
     private static final String NUMBER_WORD = numberWordPattern();
     // E.g. "dreihundertfünfzig", "drei hundert fünfzig" or "einundzwanzig komma fünf". Not "\b", which ends a word
     // at "ß".
@@ -207,7 +210,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     public boolean isNumberWord(String word) {
         String lower = word.toLowerCase(Locale.ROOT);
-        return compoundValue(lower) >= 0 || "komma".equals(lower);
+        return compoundValue(lower) >= 0 || FRACTIONS.contains(lower) || "komma".equals(lower);
     }
 
     private static final Map<String, Set<String>> SEMANTIC_SYNONYMS = Map.ofEntries( //

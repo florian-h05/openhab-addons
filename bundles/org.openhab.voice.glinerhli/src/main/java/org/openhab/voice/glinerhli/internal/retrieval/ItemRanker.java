@@ -169,14 +169,19 @@ final class ItemRanker {
                     coverage(query.queryTerms(), indexed.tokens().label()), fitsSpeakerLocation, pointPreference,
                     throughOption));
         }
-        // Skip options of equipment that has its own on/off switch, e.g. a speaker's repeat mode. Keep the option if
-        // the request names it.
+        // Skip options of equipment that has its own on/off switch, e.g. a speaker's repeat mode or a light's effect.
+        // Keep the option if the request names it, i.e. has a word the switch does not explain, e.g. "repeat". A label
+        // repeating the equipment's name, e.g. "Ceiling Light Effect", does not name the option.
         List<Candidate> switches = candidates.stream().filter(candidate -> !candidate.throughOption()).toList();
-        candidates.removeIf(candidate -> candidate.throughOption() && switches.stream()
-                .anyMatch(other -> hierarchy.equipmentOf(other.scored().item())
-                        .equals(hierarchy.equipmentOf(candidate.scored().item()))
-                        && other.targetEvidence() >= candidate.targetEvidence()
-                        && other.labelCoverage() >= candidate.labelCoverage()));
+        candidates.removeIf(candidate -> {
+            if (!candidate.throughOption()) {
+                return false;
+            }
+            String equipment = hierarchy.equipmentOf(candidate.scored().item());
+            Set<String> unexplainedByOption = Set.copyOf(unexplainedTerms(query.queryTerms(), candidate.itemTokens()));
+            return switches.stream().anyMatch(other -> equipment.equals(hierarchy.equipmentOf(other.scored().item()))
+                    && unexplainedByOption.containsAll(unexplainedTerms(query.queryTerms(), other.itemTokens())));
+        });
 
         candidates.sort(Comparator.comparingDouble((Candidate c) -> c.scored().score()).reversed());
         if (candidates.isEmpty()) {

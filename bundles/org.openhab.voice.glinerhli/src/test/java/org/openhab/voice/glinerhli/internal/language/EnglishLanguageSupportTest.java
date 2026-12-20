@@ -167,6 +167,7 @@ class EnglishLanguageSupportTest {
         assertEquals("one two", english.normalizeValue("one two"));
         assertEquals("twenty one point", english.normalizeValue("twenty one point"));
         assertTrue(english.isNumberWord("Point"));
+        assertTrue(english.isNumberWord("half"));
         assertFalse(english.isNumberWord("a"));
     }
 

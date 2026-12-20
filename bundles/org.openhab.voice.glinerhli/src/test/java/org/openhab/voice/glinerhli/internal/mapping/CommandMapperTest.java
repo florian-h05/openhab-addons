@@ -331,7 +331,8 @@ class CommandMapperTest {
                         new ParsedUtterance(Intent.SET_VALUE, 0.9f, "counter", null, "three hundred fifty", false),
                         counter, Locale.ENGLISH));
         // Rejected rather than set to the first number
-        for (String invalid : List.of("twenty one point", "twenty thirty", "21 5", "21 point 5 degrees")) {
+        for (String invalid : List.of("twenty one point", "twenty thirty", "21 5", "21 point 5 degrees",
+                "twenty two and a half degrees", "twenty and a quarter")) {
             assertThrows(InterpretationException.class,
                     () -> mapper.mapCommand(
                             new ParsedUtterance(Intent.SET_VALUE, 0.9f, "thermostat", null, invalid, false), thermostat,
@@ -341,6 +342,10 @@ class CommandMapperTest {
         assertThrows(InterpretationException.class,
                 () -> mapper.mapCommand(
                         new ParsedUtterance(Intent.SET_VALUE, 0.9f, "Heizung", null, "einundzwanzig komma", false),
+                        thermostat, Locale.GERMAN));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(
+                        new ParsedUtterance(Intent.SET_VALUE, 0.9f, "Heizung", null, "zwanzig einhalb Grad", false),
                         thermostat, Locale.GERMAN));
         assertThrows(InterpretationException.class,
                 () -> mapper.mapCommand(new ParsedUtterance(Intent.SET_VALUE, 0.9f, "light", null, "50 5 %", false),

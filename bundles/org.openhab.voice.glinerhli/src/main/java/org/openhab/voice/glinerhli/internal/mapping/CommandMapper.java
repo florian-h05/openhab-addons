@@ -493,7 +493,8 @@ public class CommandMapper {
 
     /**
      * Returns {@code true} if the value has a second number or a number word that is not part of a number, e.g. "21 5"
-     * or "21 point" when speech recognition stopped early. Such a value is rejected rather than cut short.
+     * or "21 point" when speech recognition stopped early, or "21 and a half". Such a value is rejected rather than cut
+     * short.
      */
     private static boolean hasExtraNumber(String normalized, Locale locale) {
         NumberWithUnit spoken = parseNumber(normalized);

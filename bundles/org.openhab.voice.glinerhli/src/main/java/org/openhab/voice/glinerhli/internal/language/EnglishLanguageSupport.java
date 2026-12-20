@@ -94,6 +94,8 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             "seventeen", "eighteen", "nineteen");
     private static final List<String> TENS = List.of("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
             "ninety");
+    // Not converted, e.g. "twenty two and a half". A value with them is rejected rather than cut to "22".
+    private static final Set<String> FRACTIONS = Set.of("half", "halves", "quarter", "quarters");
     private static final String NUMBER_WORD = "\\b(?:" + String.join("|", SMALL_NUMBERS) + "|" + String.join("|", TENS)
             + "|hundred|thousand|point)\\b";
     // E.g. "a hundred and twenty" or "twenty-one point five". The possessive loop keeps the stack flat on long values.
@@ -171,8 +173,8 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     public boolean isNumberWord(String word) {
         String lower = word.toLowerCase(Locale.ROOT);
-        return SMALL_NUMBERS.contains(lower) || TENS.contains(lower) || "hundred".equals(lower)
-                || "thousand".equals(lower) || "point".equals(lower);
+        return SMALL_NUMBERS.contains(lower) || TENS.contains(lower) || FRACTIONS.contains(lower)
+                || "hundred".equals(lower) || "thousand".equals(lower) || "point".equals(lower);
     }
 
     private static final Map<String, Set<String>> SEMANTIC_SYNONYMS = Map.ofEntries( //
