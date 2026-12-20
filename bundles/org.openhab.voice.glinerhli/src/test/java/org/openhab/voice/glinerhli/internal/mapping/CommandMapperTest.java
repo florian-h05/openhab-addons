@@ -307,10 +307,17 @@ class CommandMapperTest {
                 mapper.mapCommand(
                         new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, "one point five degrees", false),
                         thermostat, Locale.ENGLISH));
-        for (String invalid : List.of("5 kWh", "-2 °C", "one point", "2 5 degrees")) {
+        for (String invalid : List.of("5 kWh", "-2 °C", "one point", "2 5 degrees", "half a degree")) {
             assertThrows(InterpretationException.class,
                     () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, invalid, false),
                             thermostat, Locale.ENGLISH),
+                    invalid);
+        }
+        // Rejected rather than changed by the default step
+        for (String invalid : List.of("ein halbes Grad", "einen halben Grad")) {
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "Heizung", null, invalid, false),
+                            thermostat, Locale.GERMAN),
                     invalid);
         }
     }
@@ -332,7 +339,7 @@ class CommandMapperTest {
                         counter, Locale.ENGLISH));
         // Rejected rather than set to the first number
         for (String invalid : List.of("twenty one point", "twenty thirty", "21 5", "21 point 5 degrees",
-                "twenty two and a half degrees", "twenty and a quarter")) {
+                "twenty two and a half degrees", "twenty and a quarter", "twenty and a third degrees")) {
             assertThrows(InterpretationException.class,
                     () -> mapper.mapCommand(
                             new ParsedUtterance(Intent.SET_VALUE, 0.9f, "thermostat", null, invalid, false), thermostat,

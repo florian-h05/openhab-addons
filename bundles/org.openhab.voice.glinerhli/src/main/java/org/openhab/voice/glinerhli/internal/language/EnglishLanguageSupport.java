@@ -95,7 +95,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     private static final List<String> TENS = List.of("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
             "ninety");
     // Not converted, e.g. "twenty two and a half". A value with them is rejected rather than cut to "22".
-    private static final Set<String> FRACTIONS = Set.of("half", "halves", "quarter", "quarters");
+    private static final Set<String> FRACTIONS = Set.of("half", "halves", "quarter", "quarters", "third", "thirds");
     private static final String NUMBER_WORD = "\\b(?:" + String.join("|", SMALL_NUMBERS) + "|" + String.join("|", TENS)
             + "|hundred|thousand|point)\\b";
     // E.g. "a hundred and twenty" or "twenty-one point five". The possessive loop keeps the stack flat on long values.

@@ -155,6 +155,7 @@ class GermanLanguageSupportTest {
         assertTrue(german.isNumberWord("Komma"));
         assertTrue(german.isNumberWord("dreihundert"));
         assertTrue(german.isNumberWord("einhalb"));
+        assertTrue(german.isNumberWord("halbes"));
         // "ein" alone is an article
         assertEquals("ein", german.normalizeValue("ein"));
         assertFalse(german.isNumberWord("ein"));
