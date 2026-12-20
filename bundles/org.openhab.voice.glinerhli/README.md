@@ -35,7 +35,7 @@ The interpreter finds Items by their labels and their place in the semantic mode
   Items without a label are ignored.
 - **Use the semantic model**: put Items into locations (rooms, floors) and equipment.
   This allows requests such as "Turn on the light in the office" even if the label does not mention the office.
-- **Add synonyms** for Items you call by other names, using the semantic `synonyms` option.
+- **Add synonyms** for Items you call by other names, using the `synonyms` metadata.
   For example, adding `synonyms="Reading Light"` on an Item labeled "Floor Lamp" will also allow "Turn on the reading light" to turn it on.
 - **Give similar Items distinguishable labels.**
   If two Items match a request equally well, e.g. two lights in the kitchen for "Turn on the kitchen light", the request is not executed.
