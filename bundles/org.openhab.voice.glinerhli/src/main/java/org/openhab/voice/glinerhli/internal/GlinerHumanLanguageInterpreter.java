@@ -276,7 +276,9 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     /**
      * {@inheritDoc}
      *
-     * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}.
+     * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}. Short commands
+     * such as "lights off", opening or closing such as "close the blinds", and pausing or skipping media without
+     * naming a device apply to all matching items in that location. See {@link SemanticItemIndex#findInLocation}.
      */
     @Override
     public String interpret(Locale locale, InterpreterContext interpreterContext) throws InterpretationException {
@@ -359,7 +361,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
     /**
      * Runs Stage 1 (intent and slot extraction) and Stage 2 (item retrieval) on the active engines. A short command
-     * in a known location skips both. So does opening or closing something in that location.
+     * in a known location skips both. So does opening or closing something in that location, unless nothing there
+     * matches. If Stage 2 finds no match, pausing or skipping media applies to the players in that location.
      *
      * @return the parsed utterance and at least one item to apply it to
      */
@@ -431,6 +434,13 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         }
     }
 
+    /**
+     * Finds all items in the location that a short command applies to. A toggle turns them off if any is on, otherwise
+     * on. A relative change leaves out the items that are switched off, see {@link #withoutSwitchedOff}.
+     *
+     * @throws InterpretationException if no item matches. A short command names no location or device precisely
+     *             enough to search elsewhere.
+     */
     private Retrieval retrieveInLocation(Locale locale, String text, ShortCommand shortCommand, String location,
             EngineBundle engines) throws InterpretationException {
         Intent intent = shortCommand.intent();
@@ -455,8 +465,10 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     }
 
     /**
-     * Sends pause, next or previous to the players in the speaker's location when the utterance names no device or
-     * location, e.g. "Skip this one". Play is left out. With more words it may name something to play.
+     * Finds the players in the speaker's location for pause, next or previous when the utterance names no device or
+     * location, e.g. "Skip this one". Play is left out, as the utterance may name something to play.
+     *
+     * @return the players to command, or {@code null} if the utterance does not qualify or there is no player
      */
     private @Nullable Retrieval retrieveMediaInLocation(Locale locale, String text, ParsedUtterance parsed,
             String location, EngineBundle engines) {
@@ -474,8 +486,10 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     }
 
     /**
-     * Finds the items in the location to open or close, e.g. for "close the blinds". Returns {@code null} if none
-     * matches.
+     * Finds the items in the location to open or close, e.g. for "close the blinds".
+     *
+     * @return the items to command, or {@code null} if the utterance is not an open or close command or no item
+     *         matches
      */
     private @Nullable Retrieval retrieveOpenCloseInLocation(Locale locale, String text, String location,
             EngineBundle engines) {
@@ -505,6 +519,9 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         return items.stream().filter(item -> !switchable.contains(item) || isAnyOn(List.of(item))).toList();
     }
 
+    /**
+     * Returns {@code true} if any of the items, or for a group any of its members, is on.
+     */
     private static boolean isAnyOn(List<Item> items) {
         return items.stream()
                 .flatMap(item -> item instanceof GroupItem group
