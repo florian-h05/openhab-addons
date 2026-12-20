@@ -81,7 +81,7 @@ A request is not executed when:
 - several Items match equally well, e.g. "Turn off the heating" with heating in several rooms;
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
 - the value does not fit the Item, e.g. "150 %";
-- the value is not one number, e.g. "twenty one point" when speech-to-text stopped early.
+- the value is not one number, e.g. "twenty one point" when speech-to-text stopped early, or "twenty two and a half".
 
 To lock or unlock doors, use another interpreter or a rule: words such as "lock" are deliberately not mapped to commands.
 
@@ -106,19 +106,19 @@ For example, "Turn off the heating" turns off the heating in that room.
 
 In the room you are in, a few short commands apply to all matching Items of that room:
 
-| What it does                          | English                                  | German                                                               |
-| ------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
-| Lights off if any is on, otherwise on | "Lights", "Light"                        | "Licht"                                                              |
-| Lights on or off                      | "Light(s) on", "Light(s) off"            | "Licht an", "Licht ein", "Licht aus"                                 |
-| Make the lights brighter              | "(Make it) brighter"                     | "(Mach es) heller", "Mach das Licht heller"                          |
-| Make the lights darker                | "(Make it) darker", "Dim (the) light(s)" | "(Mach es) dunkler", "Mach das Licht dunkler", "Licht dimmen"        |
-| Set the lights                        | "Lights 30%", "Set the lights to 30%"    | "Licht (auf) 30 Prozent", "Stell das Licht auf 30 Prozent"           |
-| Pause media                           | "Stop", "Pause"                          | "Stopp", "Stop", "Pause"                                             |
-| Resume media                          | "Play", "Resume"                         | "Weiter", "Fortsetzen"                                               |
-| Skip a track                          | "Next", "Previous"                       | "Nächster", "Vorheriger", "Zurück"                                   |
-| Change the volume                     | "Louder", "Quieter"                      | "Lauter", "Leiser"                                                   |
-| Set the volume                        | "Volume 50%", "Set the volume to 50%"    | "Lautstärke (auf) 50 Prozent", "Stell die Lautstärke auf 50 Prozent" |
-| Change the temperature setpoint       | "(Make it) warmer", "(Make it) cooler"   | "(Mach es) wärmer", "(Mach es) kühler", "(Mach es) kälter"           |
+| What it does                          | English                                                                                                        | German                                                               |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Lights off if any is on, otherwise on | "Lights", "Light"                                                                                              | "Licht"                                                              |
+| Lights on or off                      | "Light(s) on", "Light(s) off"                                                                                  | "Licht an", "Licht ein", "Licht aus"                                 |
+| Make the lights brighter              | "(Make it) brighter"                                                                                           | "(Mach es) heller", "Mach das Licht heller"                          |
+| Make the lights darker                | "(Make it) darker", "Dim (the) light(s)"                                                                       | "(Mach es) dunkler", "Mach das Licht dunkler", "Licht dimmen"        |
+| Set the lights                        | "Lights 30%", "Set the lights to 30%"                                                                          | "Licht (auf) 30 Prozent", "Stell das Licht auf 30 Prozent"           |
+| Pause media                           | "Stop", "Pause"                                                                                                | "Stopp", "Stop", "Pause"                                             |
+| Resume media                          | "Play", "Resume"                                                                                               | "Weiter", "Fortsetzen"                                               |
+| Skip a track                          | "Next", "Previous"                                                                                             | "Nächster", "Vorheriger", "Zurück"                                   |
+| Change the volume                     | "Louder", "Quieter", "Volume up/down", "Turn it up/down", "Turn up/down the volume", "Turn the volume up/down" | "Lauter", "Leiser", "Mach lauter/leiser", "Lautstärke hoch/runter"   |
+| Set the volume                        | "Volume 50%", "Set the volume to 50%"                                                                          | "Lautstärke (auf) 50 Prozent", "Stell die Lautstärke auf 50 Prozent" |
+| Change the temperature setpoint       | "(Make it) warmer", "(Make it) cooler"                                                                         | "(Mach es) wärmer", "(Mach es) kühler", "(Mach es) kälter"           |
 
 - Items are found by their own label and tags, not by their equipment or Item name.
 - Measurements, status Items and Items you may not change by voice are left out.
@@ -132,7 +132,7 @@ In the room you are in, a few short commands apply to all matching Items of that
   Items whose state is unknown are left out.
 - Lights that are off are left out by these commands.
   If all of them are off, "Brighter" turns them all up and "Darker" is declined.
-  The same applies to volumes at 0 %.
+  The same applies to volumes at 0 % if they are Dimmer Items.
 - "Lights 30%" and "Volume 50%" set the Items to that percentage, also lights that are off.
   Like the commands above, they change only the best matching Items of a device.
   Without a percentage, e.g. "Lights 30", the request is handled as a normal request.
@@ -140,8 +140,8 @@ In the room you are in, a few short commands apply to all matching Items of that
 - Short commands only work as listed and only when the room you are in is known.
   "Light 2 off" is a normal request.
 - "Please" is ignored.
-  So are "so", "okay", "um" and "and" at the start, e.g. "So, next please".
-  In German, "bitte", "also", "äh" and "und" are ignored the same way.
+  So are "so", "ok", "okay", "um", "uh" and "and" at the start, e.g. "So, next please".
+  In German, "bitte" is ignored, and so are "also", "so", "ok", "okay", "äh", "ähm" and "und" at the start.
 
 #### Opening and Closing
 
